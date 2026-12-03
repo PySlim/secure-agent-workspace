@@ -1,0 +1,5 @@
+# Fictitious AWS access key id (AKIAABCDEFGHIJKLMNOP) in a test of the first public commit; the test now uses
+# AWS's documented example key. Only these exact findings in that commit are ignored.
+984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:26
+984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:38
+984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:42
