@@ -102,3 +102,15 @@ func TestDoctorArm64Warns(t *testing.T) {
 		t.Error("no architecture line on amd64")
 	}
 }
+
+func TestDoctorOldPodmanFails(t *testing.T) {
+	for v, want := range map[string]Level{"3.4.4": Fail, "4.9.3": OK, "5.3.1": OK, "6.2.0": OK} {
+		c := versionCheck(v)
+		if c.Level != want {
+			t.Errorf("podman %s: level %v, want %v", v, c.Level, want)
+		}
+		if want == Fail && !strings.Contains(c.Fix, "24.04") {
+			t.Errorf("podman %s: the fix names Ubuntu 24.04: %q", v, c.Fix)
+		}
+	}
+}

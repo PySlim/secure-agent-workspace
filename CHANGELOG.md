@@ -3,6 +3,10 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Changed
+- README: opens with what `ws` gives and a quick start with clear requirements (Podman 4+, Ubuntu 24.04+); the executor's design follows. Capabilities list AWS and PostgreSQL migrations.
+- `ws doctor` fails (it only warned) with Podman older than 4, and says Ubuntu 22.04 ships 3.4: found installing on a clean 22.04.
+- `install/release-ws.sh` refuses a workspace image that contains Claude Code, and the release notes say how it is installed.
 
 ## [0.4.0-rc5] — 2026-12-03 (release candidate, first public release)
 First public release, in the repository `PySlim/secure-agent-workspace`. Development continues there.

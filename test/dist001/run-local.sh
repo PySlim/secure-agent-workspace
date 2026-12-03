@@ -64,7 +64,7 @@ out=$(I --dry-run --root "$R2" 2>&1); chk "T66 sin --expect-sha256: avisa que so
 R3=$(newroot r3); mv "$R3/usr" "$R3/usr2" 2>/dev/null; mkdir -p "$R3/real/local"; ln -s "$R3/real" "$R3/usr"
 out=$(I --install --root "$R3" 2>&1); rc=$?; chk "T70 ruta destino que es un enlace simbólico: rechazada y no escribe" '[ $rc -eq 3 ] && [ -z "$(find "$R3/real" -type f)" ]'
 R4=$(newroot r4); sed -i 's/^secure-exec:x:900:claude-worker,brevo-svc/secure-exec:x:900:claude-worker,brevo-svc/; s/^root:x:0:$/root:x:0:\nwheel:x:10:claude-worker\ndocker:x:970:claude-worker/' "$R4/etc/group"
-out=$(I --install --root "$R4" 2>&1); rc=$?; chk "T71 el agente con wheel/docker: la instalación se NIEGA" '[ $rc -ne 0 ] && echo "$out" | grep -qiE "privilegiad" && [ ! -e "$R4/usr/local/sbin/secure-executor-ctl" ]'
+out=$(I --install --root "$R4" 2>&1); rc=$?; chk "T71 el agente con wheel/docker: la instalación se NIEGA" '[ $rc -ne 0 ] && echo "$out" | grep -qiE "privileg" && [ ! -e "$R4/usr/local/sbin/secure-executor-ctl" ]'
 
 chk "T80 el paquete no contiene secretos ni rutas personales" '! grep -rIlE -e "/home/sli[m]|/Documento[s]/|lumi[n]a|-----BEGIN [A-Z ]*PRIVATE KEY-----|xkeysib-" "$PK"'
 chk "T81 los binarios no incrustan rutas personales" '! grep -aq "/home/sli[m]\|/Documento[s]/" "$PK"/linux-amd64/*'

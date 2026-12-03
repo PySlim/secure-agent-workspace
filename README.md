@@ -1,19 +1,64 @@
-# Secure Executor
+# secure-agent-workspace
 
-> **Prerelease (`ws` 0.4.0-rc5; system install 0.3.0-rc3). Not audited by a third party, not stable, not production-ready.** Read [Known limitations](#known-limitations) before using it with anything that matters. Use throwaway databases and test accounts.
+**Let Claude Code work on its own, without giving it your passwords or your machine.**
 
-Secure Executor lets an AI coding agent (such as Claude Code) work with external services **without ever holding their credentials**. A small local daemon keeps the credentials, exposes a narrow API over a Unix socket, and turns every write into a *prepared* operation that a human operator must approve from a separate identity.
+> **Prerelease (`ws` 0.4.0-rc5). Not audited by a third party, not production-ready.** Read [Known limitations](#known-limitations) and use throwaway databases and test accounts.
+
+Running an AI coding agent without permission prompts is fast, but whatever it runs, and any prompt injection that steers it, then has your shell, your SSH keys, your cloud credentials and your database passwords. `ws` gives each project its own sandbox instead:
+
+- **An isolated, rootless container per project.** Claude Code runs there without permission prompts; your home folder, keys and other projects are not in it.
+- **No credentials inside.** Databases and AWS are reached through *secure-executor*, a separate container that holds the credentials. The agent asks it to run an operation, and never sees a password or a key.
+- **Writes wait for you.** Reads are answered at once. Writes (a database change, an AWS call, a Terraform apply) are *prepared* by the agent and run only after you approve them from your own terminal, which the agent cannot reach.
+- **Egress through an allowlist.** The container reaches the internet only through a proxy that allows the domains you list.
+- **Test services and image builds without Docker.** Throwaway databases next to the workspace (`services:` in the project manifest), and container images built on your machine from a commit you review (`ws image build`).
+
+<!-- demo: a short recording of «ws claude» → the agent prepares a write → «ws approve» on the host -->
 
 *Versión en español: [README.es.md](README.es.md).*
 
-There are two ways to run it:
+## Quick start
 
-- **`ws` (recommended)**: a single launcher that runs Claude Code in an isolated, rootless Podman container per project, with secure-executor in a container next to it and an egress proxy with a domain allowlist. No root, no systemd. See [Getting started with ws](#getting-started-with-ws).
-- **System install** (Linux with systemd, as root): the daemon as a systemd service and the agent as a dedicated Unix user. See [Alternative: system install](#alternative-system-install-linux--systemd).
+**Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. macOS and Windows (with a `podman machine`) builds exist but have **not been tested on real machines yet**.
 
-## The problem
+```
+# Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh
+ws doctor        # checks Podman, ids, disk…
+ws init          # a few questions, then it pulls the public images
+ws start         # the executor and the egress proxy
+cd ~/src/my-repo && ws manifest init && ws project add --file .claude-ws.yaml
+ws claude PROJECT                          # the name «ws project add» printed; Claude Code is installed from npm the first time
+ws pending · ws approve ID · ws reject ID  # the agent's writes, from your terminal
+```
 
-Giving an agent an API key or a database password means the agent (and anything that can steer it, like a prompt injection) can do whatever that credential allows. Secure Executor separates:
+Claude Code is Anthropic's software and is not shipped in the images: `ws claude` installs it from npm the first time it opens each project, and its use is subject to Anthropic's terms. You log in to Claude Code with your own account.
+
+## Using ws in detail
+
+Install the binary from a GitHub release (it checks the download against the release's `SHA256SUMS`). There are only prereleases so far, which GitHub's `latest` links skip, so name the version:
+
+```
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh      # Linux, macOS
+$env:WS_VERSION='0.4.0-rc5'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.ps1 | iex   # Windows (PowerShell)
+```
+The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
+
+Then:
+
+```
+ws doctor                                 # checks Podman, ids, disk… and says how to fix what is missing
+ws init                                   # asks the configuration and pulls the release images (pinned by digest)
+ws start                                  # executor and egress proxy
+ws manifest init && ws project add --file .claude-ws.yaml    # one workspace per project (from the repo's clone)
+ws claude NAME                            # Claude Code inside the project's workspace
+ws pending | ws approve ID | ws reject ID # approve the agent's writes from the host
+```
+To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
+`ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
+
+## How it works: secure-executor
+
+The executor is also usable on its own, as a systemd service ([system install](#alternative-system-install-linux--systemd)). Giving an agent an API key or a database password means the agent (and anything that can steer it, like a prompt injection) can do whatever that credential allows. Secure Executor separates:
 
 | Concern | How it is separated |
 |---|---|
@@ -38,12 +83,13 @@ Four executables: `secure-executor` (daemon), `secure-exec` (agent CLI), `secure
 ## Current capabilities
 
 - **Brevo**: read; write operations (templates) prepared by the agent and approved by an operator.
-- **PostgreSQL**: bounded reads and structured DML (INSERT/UPDATE/DELETE, no free-form write SQL, no DDL) prepared by the agent and approved by an operator.
+- **PostgreSQL**: bounded reads; structured DML (INSERT/UPDATE/DELETE) and SQL migrations (DDL, in one transaction, statically checked) prepared by the agent and approved by an operator.
 - **Oracle**: read-only (verified TLS, wallet or CA).
+- **AWS**: reads through roles the executor assumes; writes and `terraform apply` (in a separate runner container) with approval.
 - Policy per identity and connection; connections are created **disabled**, production connections cannot be written to.
 - Audit log, backups, rollback, and a `doctor` diagnostic.
 
-No new connectors or features are planned in this release line; see the [CHANGELOG](CHANGELOG.md).
+See the [CHANGELOG](CHANGELOG.md) for what each release added.
 
 ## Security model (short version)
 
@@ -52,31 +98,6 @@ Read [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). The essentials:
 - Human approval is only a real barrier if **the agent cannot become root**. If you run the agent under a user that has `sudo`, `wheel` or `docker` access (known risk **R1**), a compromised agent can bypass preparation/approval separation. Install with a dedicated agent identity (the installer creates one and refuses to continue if it has privileged groups).
 - Requiring an interactive terminal to approve does **not**, by itself, prove that a human is present.
 - Nothing here has been independently audited.
-
-## Getting started with ws
-
-Requirements: Podman working rootless (on Linux, a 65536-id range in `/etc/subuid` and `/etc/subgid`; on macOS and Windows, a `podman machine`). Linux amd64 is the tested platform; macOS and Windows builds exist but have **not been tested on real machines yet**, and container images are built for amd64 only (Apple Silicon runs them emulated).
-
-Install the binary from a GitHub release (it checks the download against the release's `SHA256SUMS`). There are only prereleases so far, which GitHub's `latest` links skip, so name the version:
-
-```
-curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh      # Linux, macOS
-$env:WS_VERSION='0.4.0-rc5'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.ps1 | iex   # Windows (PowerShell)
-```
-The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
-
-Then:
-
-```
-ws doctor                                 # checks Podman, ids, disk… and says how to fix what is missing
-ws init                                   # asks the configuration and pulls the release images (pinned by digest)
-ws start                                  # executor and egress proxy
-ws manifest init && ws project add --file .claude-ws.yaml    # one workspace per project (from the repo's clone)
-ws claude NAME                            # Claude Code inside the project's workspace
-ws pending | ws approve ID | ws reject ID # approve the agent's writes from the host
-```
-To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
-`ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
 
 ## Alternative: system install (Linux + systemd)
 
@@ -154,4 +175,4 @@ Do **not** open public issues for vulnerabilities. See [SECURITY.md](SECURITY.md
 
 Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Compliance review: [docs/opensource/LICENSE-AUDIT.md](docs/opensource/LICENSE-AUDIT.md).
 
-Secure Executor is an independent project, not affiliated with or endorsed by Anthropic, Brevo, Oracle or the PostgreSQL project; those names are used only to describe what it connects to.
+This project is independent, not affiliated with or endorsed by Anthropic, Brevo, Oracle or the PostgreSQL project; those names are used only to describe what it connects to.
