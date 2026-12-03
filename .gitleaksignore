@@ -1,5 +1,6 @@
-# Fictitious AWS access key id (AKIAABCDEFGHIJKLMNOP) in a test of the first public commit; the test now uses
-# AWS's documented example key. Only these exact findings in that commit are ignored.
+# A fictitious AWS access key id in a test of the first public commit; the test now uses
+# AWS's documented example key. Only these exact findings are ignored (the last one: this comment, earlier on this branch).
 984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:26
 984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:38
 984410de60b8d7c768779fd5d3c8617276c45028:internal/ws/ux_test.go:aws-access-token:42
+6a361e949571abb12a26a53f9236f9aa2804b9d6:.gitleaksignore:aws-access-token:1
