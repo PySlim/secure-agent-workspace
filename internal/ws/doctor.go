@@ -42,7 +42,8 @@ const SubIDRange = 65536
 // MinFreeBytes: below this, building the images is likely to fail.
 const MinFreeBytes = 10 << 30
 
-// MinPodmanMajor is the oldest podman major version ws is tested with.
+// MinPodmanMajor is the oldest podman major version ws works with: 3.x lacks options ws uses (--passwd-entry) and
+// has another network stack (CNI).
 const MinPodmanMajor = 4
 
 // podmanInfo is the part of «podman info --format json» the doctor reads.
@@ -177,8 +178,8 @@ func machineCheck(h Host) (Check, bool) {
 func versionCheck(v string) Check {
 	major, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
 	if major < MinPodmanMajor {
-		return Check{Name: "podman", Level: Warn, Detail: "version " + v + fmt.Sprintf(" (ws is tested with %d.x or later)", MinPodmanMajor),
-			Fix: "update podman"}
+		return Check{Name: "podman", Level: Fail, Detail: "version " + v + fmt.Sprintf(" (ws needs %d.x or later)", MinPodmanMajor),
+			Fix: "install a newer podman from your distribution (on Ubuntu: 24.04 or later; 22.04 ships 3.4)"}
 	}
 	return Check{Name: "podman", Level: OK, Detail: "version " + v}
 }

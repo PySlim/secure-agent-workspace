@@ -1,12 +1,26 @@
-# Secure Executor (resumen en español)
+# secure-agent-workspace (resumen en español)
 
-> **Prerelease (`ws` 0.4.0-rc5; instalación de sistema 0.3.0-rc3). Sin auditoría externa, no estable, no apto para producción.** Use bases de datos y cuentas de prueba.
+**Deja que Claude Code trabaje solo, sin darle tus contraseñas ni tu máquina.**
+
+> **Prerelease (`ws` 0.4.0-rc5; instalación de sistema 0.3.0-rc3). Sin auditoría externa, no apto para producción.** Use bases de datos y cuentas de prueba.
+
+Ejecutar un agente de IA sin diálogos de permisos es rápido, pero lo que ejecute (y cualquier inyección de prompt que lo dirija) tiene entonces tu shell, tus claves SSH, tus credenciales de la nube y las contraseñas de tus bases de datos. `ws` da a cada proyecto su propio espacio aislado:
+
+- **Un contenedor aislado y sin root por proyecto.** Claude Code trabaja ahí sin pedir permisos; tu home, tus claves y tus otros proyectos no están dentro.
+- **Sin credenciales dentro.** Las bases de datos y AWS se alcanzan a través de *secure-executor*, un contenedor aparte que guarda las credenciales. El agente le pide una operación y nunca ve una contraseña ni una clave.
+- **Las escrituras te esperan.** Las lecturas se responden al momento. Las escrituras (un cambio en la base, una llamada a AWS, un `terraform apply`) las *prepara* el agente y solo se ejecutan cuando las apruebas desde tu terminal, fuera de su alcance.
+- **Salida a internet por lista de dominios**, a través de un proxy.
+- **Servicios de prueba e imágenes sin Docker:** bases de datos desechables junto al workspace (`services:` en el manifiesto) e imágenes construidas en tu máquina desde un commit que revisas (`ws image build`).
+
+**Inicio rápido:** Linux amd64 con **Podman 4 o superior** sin root (**en Ubuntu, la 24.04 o posterior**: la 22.04 trae Podman 3.4 y no sirve). Comandos en el [README en inglés](README.md#quick-start); guía completa en español: [workspace/README.md](workspace/README.md). Claude Code es software de Anthropic y no va en las imágenes: `ws claude` lo instala desde npm la primera vez que abre cada proyecto; su uso se rige por los términos de Anthropic.
+
+## Cómo funciona: secure-executor
 
 Secure Executor permite que un agente de IA (p. ej. Claude Code) trabaje con servicios externos **sin recibir nunca sus credenciales**. Un daemon local custodia las credenciales, expone una API estrecha por socket Unix y convierte cada escritura en una operación **preparada** que un operador humano aprueba desde otra identidad.
 
 Separa: identidad del agente · credenciales del servicio · permisos de lectura · preparación de cambios · aprobación administrativa · ejecución controlada.
 
-**Capacidades:** Brevo (lectura; escrituras de plantillas con aprobación), PostgreSQL (lectura acotada y DML estructurado con aprobación, sin DDL), Oracle (solo lectura), política por identidad y conexión, auditoría, respaldo, rollback y `doctor`.
+**Capacidades:** Brevo (lectura; escrituras de plantillas con aprobación), PostgreSQL (lectura acotada; DML estructurado y migraciones SQL con DDL, con aprobación), Oracle (solo lectura), AWS (lecturas con roles asumidos por el ejecutor; escrituras y `terraform apply` con aprobación), política por identidad y conexión, auditoría, respaldo, rollback y `doctor`.
 
 **Seguridad:** la aprobación humana solo es una barrera si el agente no puede llegar a root. Un agente bajo un usuario con `sudo`, `wheel` o `docker` (riesgo **R1**) puede saltarse la separación. El instalador crea una identidad dedicada (`claude-worker`) y se niega a continuar si tiene grupos privilegiados. Que una terminal sea interactiva no prueba por sí solo que haya un humano.
 
