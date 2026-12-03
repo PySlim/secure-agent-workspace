@@ -14,7 +14,7 @@ func TestEnsureClaude(t *testing.T) {
 	}
 	for _, c := range []struct {
 		cfgVer, have string
-		want       string // "" = no install
+		want         string // "" = no install
 	}{
 		{"latest", "2.1.0 (Claude Code)\n", ""},
 		{"latest", "", "latest"},

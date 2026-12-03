@@ -75,7 +75,7 @@ check_host() {
   [ "$(uname -s)" = Linux ] || { bad "solo Linux"; return 1; }
   local plat; plat="$("$CTL" "${CTLOPTS[@]}" platform 2>&1)" || true
   if [ -n "$ROOT" ] && [ ! -f "$ROOT/etc/os-release" ]; then warn "la raíz de ensayo no tiene etc/os-release: plataforma no evaluada"
-  elif printf '%s' "$plat" | grep -q 'soportada: true'; then ok "plataforma: $(printf '%s' "$plat" | head -1)"; else bad "plataforma no soportada: $plat"; return 1; fi
+  elif printf '%s' "$plat" | grep -q 'supported: true'; then ok "plataforma: $(printf '%s' "$plat" | head -1)"; else bad "plataforma no soportada: $plat"; return 1; fi
   if [ -z "$ROOT" ]; then
     command -v systemctl >/dev/null 2>&1 && ok "systemd presente" || { bad "systemctl no encontrado"; return 1; }
     for t in groupadd useradd usermod; do command -v "$t" >/dev/null 2>&1 || { bad "falta $t"; return 1; }; done

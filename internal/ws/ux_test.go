@@ -23,7 +23,7 @@ func TestAWSKeyIDAskedAndSaved(t *testing.T) {
 	if err := WriteConfig(x.Cfg.Path, map[string]string{"WS_NAME": "claude-ws", "WS_GIT_NAME": "Ana O'Dev"}); err != nil {
 		t.Fatal(err)
 	}
-	answers := []string{"AKIAshort\n", "AKIAABCDEFGHIJKLMNOP\n"}
+	answers := []string{"AKIAshort\n", "AKIAIOSFODNN7EXAMPLE\n"}
 	x.AskLine = func(string) (string, error) {
 		a := answers[0]
 		answers = answers[1:]
@@ -35,11 +35,11 @@ func TestAWSKeyIDAskedAndSaved(t *testing.T) {
 	if !strings.Contains(out.String(), "not the project manifest") || !strings.Contains(out.String(), "16 more") {
 		t.Errorf("the prompt must say where the id is kept and reject a bad one:\n%s", out.String())
 	}
-	if !strings.Contains(strings.Join(rt.calls, "\n"), "--read-user AKIAABCDEFGHIJKLMNOP") {
+	if !strings.Contains(strings.Join(rt.calls, "\n"), "--read-user AKIAIOSFODNN7EXAMPLE") {
 		t.Errorf("the proposal must use the id typed:\n%s", strings.Join(rt.calls, "\n"))
 	}
 	c, err := LoadConfig(x.Cfg.Path)
-	if err != nil || c.AWSAccessKeyID != "AKIAABCDEFGHIJKLMNOP" || c.GitName != "Ana O'Dev" || c.Name != "claude-ws" {
+	if err != nil || c.AWSAccessKeyID != "AKIAIOSFODNN7EXAMPLE" || c.GitName != "Ana O'Dev" || c.Name != "claude-ws" {
 		t.Errorf("the id must be saved and the rest kept: %+v %v", c, err)
 	}
 }

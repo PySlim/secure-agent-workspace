@@ -75,12 +75,14 @@ for r in "${ROLES[@]}"; do
   podman image exists "${LOCAL[$r]}" || die "missing ${LOCAL[$r]} (run without WS_RELEASE_REUSE_IMAGES)"
   podman tag "${LOCAL[$r]}" "${REMOTE[$r]}:$VER"
 done
-CLAUDE=$(podman run --rm --network none --entrypoint claude "${LOCAL[workspace]}" --version 2>/dev/null | head -1 || true)
+# Claude Code must not be in the published workspace image («ws claude» installs it per project): refuse if it is.
+if podman run --rm --network none --entrypoint sh "${LOCAL[workspace]}" -c 'command -v claude || ls -d /usr/lib/node_modules/@anthropic-ai 2>/dev/null' | grep -q .; then
+  die "the workspace image contains Claude Code: it is Anthropic's software and is not redistributed in the images"
+fi
 
 if [ "$PUSH" != 1 ]; then
   echo
   echo "Dry run: the images are built and tagged as ${REMOTE[workspace]}…:$VER; nothing was pushed."
-  echo "Claude Code in the workspace image: ${CLAUDE:-unknown}"
   echo "Publish with: install/release-ws.sh $VER --push"
   exit 0
 fi
@@ -123,7 +125,8 @@ done
   echo "## ws $VER"
   echo
   echo "Commit: \`$COMMIT\`  "
-  echo "Claude Code in the workspace image: ${CLAUDE:-unknown}"
+  echo
+  echo "Claude Code is not in the images: \`ws claude\` installs it from npm (\`@anthropic-ai/claude-code\`) the first time it opens each project; its use is subject to Anthropic's terms."
   echo
   echo "Install:"
   echo
