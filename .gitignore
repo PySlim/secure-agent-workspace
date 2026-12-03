@@ -1,0 +1,58 @@
+# Credenciales y secretos (nunca versionar)
+*.key
+*.pem
+*.p12
+*.age
+*.gpg
+.env
+.env.*
+approver.json
+accounts.d/
+credentials/
+secrets/
+# El paquete Go internal/secrets (depurador de secretos) es CÓDIGO, no un secreto: se versiona.
+!internal/secrets/
+
+# Respaldos, copias y archivos temporales
+backup*/
+*.bak
+*.orig
+*.tar
+*.tar.*
+*.zip
+*.tmp
+*.swp
+*~
+.meta.json
+*.html.meta.json
+
+# Artefactos de compilación y pruebas
+/bin/
+/dist/
+/build/
+*.exe
+*.test
+*.out
+*.prof
+coverage.*
+# vendor/ incluye fuentes legítimas con esos nombres (x/text/language/coverage.go)
+!vendor/**/coverage.go
+/secure-exec
+/secure-executor
+
+# IDE / SO
+.idea/
+.vscode/
+.DS_Store
+dist/
+release/
+
+# binario que "go build ./cmd/secexctl" deja en la raiz (nunca versionar; use -o)
+/secexctl
+
+# DIST-001: salida del constructor de la distribucion
+/dist001-out/
+/ws-release/
+
+# Amazon RDS public CA bundles shipped in the executor image (certificates, not keys)
+!workspace/images/executor/ca/rds/*.pem

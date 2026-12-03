@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "accounts": [
+    {
+      "id": "acct-0001",
+      "alias": "principal",
+      "name": "Cuenta principal (la de v0.1)",
+      "enabled": true,
+      "credential": "brevo_api_key"
+    },
+    {
+      "id": "acct-0002",
+      "alias": "tienda-b",
+      "name": "Tienda B",
+      "enabled": true,
+      "credential": "brevo_tienda_b"
+    },
+    {
+      "id": "acct-0003",
+      "alias": "pruebas",
+      "name": "Cuenta de pruebas (deshabilitada)",
+      "enabled": false,
+      "credential": "brevo_pruebas"
+    }
+  ],
+  "legacy": { "alias": "principal", "writes": false }
+}

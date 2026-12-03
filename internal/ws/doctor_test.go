@@ -1,0 +1,104 @@
+package ws
+
+import (
+	"bytes"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const goodInfo = `{"host":{"security":{"rootless":true},"ociRuntime":{"name":"crun"},"cgroupVersion":"v2",
+ "idMappings":{"uidmap":[{"container_id":0,"host_id":1000,"size":1},{"container_id":1,"host_id":100000,"size":65536}],
+               "gidmap":[{"container_id":0,"host_id":1000,"size":1},{"container_id":1,"host_id":100000,"size":65536}]}},
+ "store":{"graphRoot":"/home/u/.local/share/containers/storage","graphRootAllocated":100000000000,"graphRootUsed":40000000000},
+ "version":{"Version":"5.3.1"}}`
+
+func lookAll(string) (string, error) { return "/usr/bin/x", nil }
+
+func levels(cs []Check) map[string]Level {
+	m := map[string]Level{}
+	for _, c := range cs {
+		m[c.Name] = c.Level
+	}
+	return m
+}
+
+func TestDoctorLinuxReady(t *testing.T) {
+	h := Host{GOOS: "linux", LookPath: lookAll, RT: fakeRuntime{"info --format json": goodInfo}, ConfigPath: filepath.Join(t.TempDir(), "config")}
+	cs := Doctor(h)
+	for _, c := range cs {
+		if c.Level == Fail {
+			t.Errorf("unexpected FAIL: %+v", c)
+		}
+	}
+	if l := levels(cs); l["config"] != Warn || l["subuid/subgid"] != OK || l["disk"] != OK {
+		t.Errorf("%v", l)
+	}
+	var b bytes.Buffer
+	if RenderDoctor(&b, cs) || !strings.Contains(b.String(), "Ready.") || !strings.Contains(b.String(), "ws init") {
+		t.Errorf("%s", b.String())
+	}
+}
+
+func TestDoctorLinuxProblems(t *testing.T) {
+	bad := strings.NewReplacer(`"rootless":true`, `"rootless":false`, `"size":65536`, `"size":1000`,
+		`"cgroupVersion":"v2"`, `"cgroupVersion":"v1"`, `"graphRootUsed":40000000000`, `"graphRootUsed":99000000000`, `"crun"`, `"runc"`).Replace(goodInfo)
+	look := func(b string) (string, error) {
+		if b == "gh" {
+			return "", errors.New("no")
+		}
+		return "/usr/bin/" + b, nil
+	}
+	cs := Doctor(Host{GOOS: "linux", LookPath: look, RT: fakeRuntime{"info --format json": bad}})
+	l := levels(cs)
+	want := map[string]Level{"rootless": Fail, "subuid/subgid": Fail, "cgroups": Warn, "disk": Warn, "oci runtime": Warn, "gh": Warn, "git": OK}
+	for k, v := range want {
+		if l[k] != v {
+			t.Errorf("%s = %v, want %v", k, l[k], v)
+		}
+	}
+	var b bytes.Buffer
+	if !RenderDoctor(&b, cs) || !strings.Contains(b.String(), "usermod --add-subuids") {
+		t.Errorf("%s", b.String())
+	}
+}
+
+func TestDoctorNoPodman(t *testing.T) {
+	cs := Doctor(Host{GOOS: "windows", LookPath: func(string) (string, error) { return "", errors.New("no") }, RT: fakeRuntime{}})
+	if cs[0].Name != "podman" || cs[0].Level != Fail || !strings.Contains(cs[0].Fix, "winget") {
+		t.Fatalf("%+v", cs[0])
+	}
+}
+
+func TestDoctorMachine(t *testing.T) {
+	for _, c := range []struct {
+		inspect string
+		level   Level
+		fix     string
+	}{
+		{`[]`, Fail, "podman machine init"},
+		{`[{"Name":"podman-machine-default","State":"stopped"}]`, Fail, "podman machine start podman-machine-default"},
+		{`[{"Name":"podman-machine-default","State":"running"}]`, OK, ""},
+	} {
+		rt := fakeRuntime{"machine inspect": c.inspect, "info --format json": goodInfo}
+		cs := Doctor(Host{GOOS: "darwin", LookPath: lookAll, RT: rt})
+		if cs[0].Name != "podman machine" || cs[0].Level != c.level || !strings.Contains(cs[0].Fix, c.fix) {
+			t.Errorf("%s: %+v", c.inspect, cs[0])
+		}
+		if c.level == OK && levels(cs)["rootless"] != OK {
+			t.Errorf("checks after a running machine were skipped: %+v", cs)
+		}
+	}
+}
+
+func TestDoctorArm64Warns(t *testing.T) {
+	h := Host{GOOS: "linux", GOARCH: "arm64", LookPath: lookAll, RT: fakeRuntime{"info --format json": goodInfo}}
+	if l := levels(Doctor(h)); l["architecture"] != Warn {
+		t.Errorf("arm64 runs the amd64 images emulated: %v", l)
+	}
+	h.GOARCH = "amd64"
+	if _, ok := levels(Doctor(h))["architecture"]; ok {
+		t.Error("no architecture line on amd64")
+	}
+}

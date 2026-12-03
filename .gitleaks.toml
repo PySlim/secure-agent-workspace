@@ -1,0 +1,19 @@
+title = "Secure Executor"
+[extend]
+useDefault = true
+[[allowlists]]
+description = "Fictitious fixtures: the content decodes to a test string, not a key"
+paths = ['''cmd/secexctl/conn_test\.go''', '''internal/connections/connections_test\.go''']
+[[allowlists]]
+description = "Synthetic Brevo-shaped test constant marked as fictitious (internal/server/legacy_test.go); reviewed, not a credential"
+targetRules = ['''generic-api-key''']
+paths = ['''internal/server/legacy_test\.go''']
+[[allowlists]]
+description = "Vendored third-party sources are reviewed by license audit, not scanned here"
+paths = ['''^vendor/''']
+[[allowlists]]
+description = "Negative test: a manifest URL with an invented password must be rejected (internal/ws/manifest_test.go)"
+paths = ['''internal/ws/manifest_test\.go''']
+[[allowlists]]
+description = "Amazon RDS public CA bundles (certificates only; tools/secret-scan.sh verifies they hold nothing else)"
+paths = ['''^workspace/images/executor/ca/rds/''']

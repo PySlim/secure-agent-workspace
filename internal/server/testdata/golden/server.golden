@@ -1,0 +1,583 @@
+### health
+> agente uid=2001 GET /health body=<nil>
+< 200
+< {"service":"secure-executor","status":"ok"}
+
+### ruta inexistente
+> agente uid=2001 GET /v1/nada body=<nil>
+< 404
+< 404 page not found
+
+### cuentas del agente
+> agente uid=2001 GET /v1/accounts body=<nil>
+< 200
+< {"accounts":[{"id":"acct-a","alias":"tienda-a","name":"Tienda A","enabled":true,"status":"available"},{"id":"acct-b","alias":"tienda-b","name":"Tienda B","enabled":true,"status":"available"},{"id":"acct-c","alias":"tienda-c","enabled":false,"status":"disabled"},{"id":"acct-d","alias":"tienda-d","enabled":true,"status":"credential_missing"},{"id":"acct-e","alias":"tienda-e","enabled":true,"status":"credential_invalid"},{"id":"acct-f","alias":"tienda-f","enabled":true,"status":"credential_invalid"}],"count":6}
+
+### cuentas de un desconocido
+> agente uid=9999 GET /v1/accounts body=<nil>
+< 403
+< identity_unknown: identidad no autorizada
+
+### cuentas de un aprobador en canal del agente
+> agente uid=3001 GET /v1/accounts body=<nil>
+< 403
+< wrong_channel: un aprobador no usa el canal del agente
+
+### lista a
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates body=<nil>
+< 200
+< {"count":2,"returned":2,"templates":[{"id":1,"name":"Plantilla A1","subject":"Asunto A1","isActive":false},{"id":2,"name":"Plantilla A2 activa","subject":"Asunto A2","isActive":true}]}
+
+### get a1
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates/1 body=<nil>
+< 200
+< {"htmlContent":"\u003chtml\u003ea1 {{ params.x }}\r\n\u003c/html\u003e\n","id":1,"isActive":false,"modifiedAt":"2026-01-01T00:00:00Z","name":"Plantilla A1","sender":{"name":"Remitente","email":"ok@example.com"},"sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","subject":"Asunto A1"}
+
+### get a2 activa
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates/2 body=<nil>
+< 200
+< {"htmlContent":"\u003chtml\u003ea2\u003c/html\u003e","id":2,"isActive":true,"modifiedAt":"2026-01-01T00:00:00Z","name":"Plantilla A2 activa","sender":{"name":"Remitente","email":"ok@example.com"},"sha256":"c7711a5e79a250d5205f7ba27a93fd859d5e697acbe606675cf74f3f72fb7ebb","subject":"Asunto A2"}
+
+### get inexistente
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates/99 body=<nil>
+< 502
+< No se pudo consultar la plantilla
+
+### get id inválido
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates/abc body=<nil>
+< 400
+< ID inválido
+
+### lista b
+> agente uid=2001 GET /v1/accounts/tienda-b/brevo/templates body=<nil>
+< 200
+< {"count":1,"returned":1,"templates":[{"id":1,"name":"Plantilla B1","subject":"Asunto B1","isActive":false}]}
+
+### lista c (solo list, cuenta deshabilitada)
+> agente uid=2001 GET /v1/accounts/tienda-c/brevo/templates body=<nil>
+< 403
+< account_disabled: cuenta deshabilitada
+
+### get c (sin permiso)
+> agente uid=2001 GET /v1/accounts/tienda-c/brevo/templates/1 body=<nil>
+< 403
+< not_authorized: la identidad no tiene permiso para esta cuenta y operación
+
+### lista d (credencial ausente)
+> agente uid=2001 GET /v1/accounts/tienda-d/brevo/templates body=<nil>
+< 503
+< credential_missing: la cuenta no tiene credencial disponible
+
+### lista e (credencial inválida)
+> agente uid=2001 GET /v1/accounts/tienda-e/brevo/templates body=<nil>
+< 503
+< credential_invalid: la credencial de la cuenta no es válida
+
+### lista f (symlink)
+> agente uid=2001 GET /v1/accounts/tienda-f/brevo/templates body=<nil>
+< 503
+< credential_invalid: la credencial de la cuenta no es válida
+
+### cuenta inexistente
+> agente uid=2001 GET /v1/accounts/nadie/brevo/templates body=<nil>
+< 403
+< not_authorized: la identidad no tiene permiso para esta cuenta y operación
+
+### alias inválido
+> agente uid=2001 GET /v1/accounts/NO_VALIDO/brevo/templates body=<nil>
+< 400
+< invalid_alias: alias no válido (a-z, 0-9 y guion; 2-32 caracteres)
+
+### otro agente sin permiso en a
+> agente uid=2002 GET /v1/accounts/tienda-a/brevo/templates body=<nil>
+< 403
+< not_authorized: la identidad no tiene permiso para esta cuenta y operación
+
+### otro agente en b
+> agente uid=2002 GET /v1/accounts/tienda-b/brevo/templates body=<nil>
+< 200
+< {"count":1,"returned":1,"templates":[{"id":1,"name":"Plantilla B1","subject":"Asunto B1","isActive":false}]}
+
+### legacy lista
+> agente uid=2001 GET /brevo/templates body=<nil>
+< 200
+< {"count":2,"returned":2,"templates":[{"id":1,"name":"Plantilla A1","subject":"Asunto A1","isActive":false},{"id":2,"name":"Plantilla A2 activa","subject":"Asunto A2","isActive":true}]}
+
+### legacy get
+> agente uid=2001 GET /brevo/templates/1 body=<nil>
+< 200
+< {"htmlContent":"\u003chtml\u003ea1 {{ params.x }}\r\n\u003c/html\u003e\n","id":1,"isActive":false,"modifiedAt":"2026-01-01T00:00:00Z","name":"Plantilla A1","sender":{"name":"Remitente","email":"ok@example.com"},"sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","subject":"Asunto A1"}
+
+### legacy POST
+> agente uid=2001 POST /brevo/templates body=map[x:y]
+< 410
+< direct_write_removed: la escritura directa fue retirada; prepare la operación en /v1/accounts/{alias}/operations y pida la aprobación de un operador
+
+### legacy PUT
+> agente uid=2001 PUT /brevo/templates/1 body=map[x:y]
+< 410
+< direct_write_removed: la escritura directa fue retirada; prepare la operación en /v1/accounts/{alias}/operations y pida la aprobación de un operador
+
+### preparar sin permiso (otro agente en a)
+> agente uid=2002 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<html>x</html> kind:create name:Nueva senderEmail:a@b.test senderName:Rem subject:Asunto]
+< 403
+< not_authorized: la identidad no tiene permiso para esta cuenta y operación
+
+### preparar create en b (agente sin create)
+> agente uid=2001 POST /v1/accounts/tienda-b/operations body=map[htmlContent:<html>x</html> kind:create name:Nueva senderEmail:a@b.test senderName:Rem subject:Asunto]
+< 403
+< not_authorized: la identidad no tiene permiso para esta cuenta y operación
+
+### preparar kind inválido
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[kind:delete]
+< 400
+< invalid_request: kind debe ser create o update
+
+### preparar JSON con campo desconocido
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body={"kind":"create","zzz":1}
+< 400
+< invalid_request: JSON inválido
+
+### preparar create sin nombre
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<html>contenido largo</html> kind:create]
+< 400
+< invalid_request: create requiere nombre, asunto y remitente, y no admite templateId ni expectedSHA256
+
+### preparar HTML corto
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<p>x</p> kind:create name:Nueva senderEmail:a@b.test senderName:Rem subject:Asunto]
+< 400
+< invalid_request: HTML de 11 bytes a 1 MiB requerido
+
+### preparar update base obsoleta
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[expectedSHA256:0000000000000000000000000000000000000000000000000000000000000000 htmlContent:<html>nuevo</html> kind:update templateId:1]
+< 409
+< stale_base: la plantilla cambió desde la exportación; vuelve a exportarla
+
+### preparar update sin hash
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<html>nuevo</html> kind:update templateId:1]
+< 400
+< invalid_request: update requiere templateId y expectedSHA256 (hex de 64) y solo cambia el HTML
+
+### preparar update de plantilla activa
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[expectedSHA256:c7711a5e79a250d5205f7ba27a93fd859d5e697acbe606675cf74f3f72fb7ebb htmlContent:<html>nuevo2</html> kind:update templateId:2]
+< 403
+< template_active: no se permite modificar plantillas activas
+
+### preparar create
+> agente prepare create tienda-a
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","requiresApproval":true,"state":"pending","templateId":0}
+
+### preparar update
+> agente prepare update tienda-a/1
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:35Z","expiresAt":"2026-11-21T12:15:35Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","requiresApproval":true,"state":"pending","templateId":1}
+
+### preparar para cancelar
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:36Z","expiresAt":"2026-11-21T12:15:36Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","requiresApproval":true,"state":"pending","templateId":0}
+
+### preparar para rechazar
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:37Z","expiresAt":"2026-11-21T12:15:37Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","requiresApproval":true,"state":"pending","templateId":0}
+
+### mis operaciones
+> agente uid=2001 GET /v1/operations body=<nil>
+< 200
+< {"count":4,"operations":[{"account":"tienda-a","createdAt":"2026-11-21T12:00:37Z","expiresAt":"2026-11-21T12:15:37Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","state":"pending","templateId":0},{"account":"tienda-a","createdAt":"2026-11-21T12:00:36Z","expiresAt":"2026-11-21T12:15:36Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","state":"pending","templateId":0},{"account":"tienda-a","createdAt":"2026-11-21T12:00:35Z","expiresAt":"2026-11-21T12:15:35Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","state":"pending","templateId":1},{"account":"tienda-a","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","state":"pending","templateId":0}]}
+
+### estado de create
+> agente uid=2001 GET /v1/operations/OP#1 body=<nil>
+< 200
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","state":"pending","templateId":0}
+
+### operación de otro agente
+> agente uid=2002 GET /v1/operations/OP#1 body=<nil>
+< 404
+< not_found: operación inexistente
+
+### id de operación inválido
+> agente uid=2001 GET /v1/operations/zz body=<nil>
+< 404
+< not_found: operación inexistente
+
+### cancelar
+> agente uid=2001 POST /v1/operations/OP#3/cancel body=<nil>
+< 200
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:36Z","errorCode":"canceled_by_requester","expiresAt":"2026-11-21T12:15:36Z","finishedAt":"2026-11-21T12:00:42Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","state":"canceled","templateId":0}
+
+### cancelar otra vez
+> agente uid=2001 POST /v1/operations/OP#3/cancel body=<nil>
+< 409
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:36Z","errorCode":"canceled_by_requester","expiresAt":"2026-11-21T12:15:36Z","finishedAt":"2026-11-21T12:00:42Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","state":"canceled","templateId":0}
+
+### el agente no ve el contenido
+> agente uid=2001 GET /v1/operations/OP#1/content body=<nil>
+< 404
+< 404 page not found
+
+### admin: el agente no es aprobador
+> admin uid=2001 GET /admin/v1/operations body=<nil>
+< 403
+< not_an_approver: esta identidad no puede usar el canal administrativo
+
+### admin: desconocido
+> admin uid=9999 GET /admin/v1/operations body=<nil>
+< 403
+< not_an_approver: esta identidad no puede usar el canal administrativo
+
+### admin: lista
+> admin uid=3001 GET /admin/v1/operations body=<nil>
+< 200
+< {"count":4,"operations":[{"account":"tienda-a","accountId":"acct-a","baseSHA256":"","createdAt":"2026-11-21T12:00:37Z","expiresAt":"2026-11-21T12:15:37Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"pending","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0},{"account":"tienda-a","accountId":"acct-a","baseSHA256":"","createdAt":"2026-11-21T12:00:36Z","errorCode":"canceled_by_requester","expiresAt":"2026-11-21T12:15:36Z","finishedAt":"2026-11-21T12:00:42Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"canceled","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0},{"account":"tienda-a","accountId":"acct-a","baseSHA256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","createdAt":"2026-11-21T12:00:35Z","expiresAt":"2026-11-21T12:15:35Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"pending","target":{"name":"Plantilla A1","senderEmail":"","subject":"Asunto A1"},"templateId":1},{"account":"tienda-a","accountId":"acct-a","baseSHA256":"","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"pending","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0}]}
+
+### admin: show create
+> admin uid=3001 GET /admin/v1/operations/OP#1 body=<nil>
+< 200
+< {"account":"tienda-a","accountId":"acct-a","baseSHA256":"","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"pending","target":{"name":"Nueva","senderEmail":"a@b.test","senderName":"Rem","subject":"Asunto"},"templateId":0}
+
+### admin: contenido create
+> admin uid=3001 GET /admin/v1/operations/OP#1/content body=<nil>
+< 200
+< {"htmlContent":"\u003c!DOCTYPE html\u003e\r\n\u003cbody\u003e{{ params.n }} {% if a %}b{% endif %} ñ 日本 €\u003c/body\u003e\n\n","htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e"}
+
+### admin: aprobador de solo b no ve la operación de a
+> admin uid=3002 GET /admin/v1/operations/OP#1 body=<nil>
+< 404
+< not_found: operación inexistente
+
+### admin: rechazar
+> admin uid=3001 POST /admin/v1/operations/OP#4/reject body=<nil>
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:37Z","errorCode":"rejected_by_approver","expiresAt":"2026-11-21T12:15:37Z","finishedAt":"2026-11-21T12:00:51Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","state":"rejected","templateId":0}
+
+### admin: aprobar con hash incorrecto
+> admin uid=3001 POST /admin/v1/operations/OP#1/approve body=map[payloadSHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa]
+< 409
+< hash_mismatch: el hash aprobado no coincide con el contenido
+
+### admin: aprobar sin hash
+> admin uid=3001 POST /admin/v1/operations/OP#1/approve body=map[]
+< 400
+< invalid_request: se requiere payloadSHA256 (hex de 64) del contenido revisado
+
+### admin: aprobar de b sin permiso en a
+> admin uid=3002 POST /admin/v1/operations/OP#1/approve body=map[payloadSHA256:25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e]
+< 404
+< not_found: operación inexistente
+
+### admin: aprobar create
+> admin uid=3001 POST /admin/v1/operations/OP#1/approve body=map[payloadSHA256:25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e]
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:34Z","executed":true,"expiresAt":"2026-11-21T12:15:34Z","finishedAt":"2026-11-21T12:00:55Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","resultTemplateId":3,"state":"executed","templateId":0}
+
+### admin: aprobar create otra vez (uso único)
+> admin uid=3001 POST /admin/v1/operations/OP#1/approve body=map[payloadSHA256:25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e]
+< 409
+< not_pending: la operación ya no está pendiente (estado executed)
+
+### admin: aprobar update con base remota cambiada (stale)
+> admin uid=3001 POST /admin/v1/operations/OP#2/approve body=map[payloadSHA256:6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d]
+< 409
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:35Z","errorCode":"remote_changed","expiresAt":"2026-11-21T12:15:35Z","finishedAt":"2026-11-21T12:00:57Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","state":"stale","templateId":1}
+
+### preparar update (2.º)
+> agente prepare update tienda-a/1
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:00:58Z","expiresAt":"2026-11-21T12:15:58Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#5","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","requiresApproval":true,"state":"pending","templateId":1}
+
+### admin: aprobar update
+> admin uid=3001 POST /admin/v1/operations/OP#5/approve body=map[payloadSHA256:6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d]
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:58Z","executed":true,"expiresAt":"2026-11-21T12:15:58Z","finishedAt":"2026-11-21T12:00:59Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#5","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","resultTemplateId":1,"state":"executed","templateId":1}
+
+### estado de create tras ejecutar
+> agente uid=2001 GET /v1/operations/OP#1 body=<nil>
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","finishedAt":"2026-11-21T12:00:55Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","resultTemplateId":3,"state":"executed","templateId":0}
+
+### lista tras ejecutar
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates body=<nil>
+< 200
+< {"count":3,"returned":3,"templates":[{"id":1,"name":"Plantilla A1","subject":"Asunto A1","isActive":false},{"id":2,"name":"Plantilla A2 activa","subject":"Asunto A2","isActive":true},{"id":3,"name":"Nueva","subject":"Asunto","isActive":false}]}
+
+### get de la plantilla creada
+> agente uid=2001 GET /v1/accounts/tienda-a/brevo/templates/3 body=<nil>
+< 200
+< {"htmlContent":"\u003c!DOCTYPE html\u003e\r\n\u003cbody\u003e{{ params.n }} {% if a %}b{% endif %} ñ 日本 €\u003c/body\u003e\n\n","id":3,"isActive":false,"modifiedAt":"2026-01-01T00:00:00Z","name":"Nueva","sender":{"email":"a@b.test","name":"Rem"},"sha256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","subject":"Asunto"}
+
+### admin: lista final
+> admin uid=3001 GET /admin/v1/operations body=<nil>
+< 200
+< {"count":5,"operations":[{"account":"tienda-a","accountId":"acct-a","approvedBy":"op-admin","baseSHA256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","createdAt":"2026-11-21T12:00:58Z","expiresAt":"2026-11-21T12:15:58Z","finishedAt":"2026-11-21T12:00:59Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#5","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","requester":{"name":"claude-agent","uid":2001,"pid":4001},"resultTemplateId":1,"state":"executed","target":{"name":"Plantilla A1","senderEmail":"","subject":"Asunto A1"},"templateId":1},{"account":"tienda-a","accountId":"acct-a","approvedBy":"op-admin","baseSHA256":"","createdAt":"2026-11-21T12:00:37Z","errorCode":"rejected_by_approver","expiresAt":"2026-11-21T12:15:37Z","finishedAt":"2026-11-21T12:00:51Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"rejected","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0},{"account":"tienda-a","accountId":"acct-a","baseSHA256":"","createdAt":"2026-11-21T12:00:36Z","errorCode":"canceled_by_requester","expiresAt":"2026-11-21T12:15:36Z","finishedAt":"2026-11-21T12:00:42Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"canceled","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0},{"account":"tienda-a","accountId":"acct-a","approvedBy":"op-admin","baseSHA256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","createdAt":"2026-11-21T12:00:35Z","errorCode":"remote_changed","expiresAt":"2026-11-21T12:15:35Z","finishedAt":"2026-11-21T12:00:57Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","requester":{"name":"claude-agent","uid":2001,"pid":4001},"state":"stale","target":{"name":"Plantilla A1","senderEmail":"","subject":"Asunto A1"},"templateId":1},{"account":"tienda-a","accountId":"acct-a","approvedBy":"op-admin","baseSHA256":"","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","finishedAt":"2026-11-21T12:00:55Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","requester":{"name":"claude-agent","uid":2001,"pid":4001},"resultTemplateId":3,"state":"executed","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0}]}
+
+### preparar para expirar
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:01:04Z","expiresAt":"2026-11-21T12:16:04Z","htmlBytes":22,"htmlSHA256":"47985dad1deedf0e7169a3ba1f5b36ddcf6beac87c8bf3d86cbf0a799ba596a1","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#6","payloadSHA256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","requiresApproval":true,"state":"pending","templateId":0}
+
+### admin: aprobar expirada
+> admin uid=3001 POST /admin/v1/operations/OP#6/approve body=map[payloadSHA256:ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07]
+< 410
+< expired: la operación expiró
+
+### preparar (será indeterminada)
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:17:06Z","expiresAt":"2026-11-21T12:32:06Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#7","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","requiresApproval":true,"state":"pending","templateId":0}
+
+### admin: aprobar con respuesta perdida (indeterminate)
+> admin uid=3001 POST /admin/v1/operations/OP#7/approve body=map[payloadSHA256:d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba]
+< 502
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:06Z","errorCode":"brevo_uncertain_http_502","expiresAt":"2026-11-21T12:32:06Z","finishedAt":"2026-11-21T12:17:07Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","message":"RESULTADO INDETERMINADO: Brevo pudo haber aplicado el cambio. NO reintentar. Compruebe la plantilla en Brevo y concilie con «secure-exec-admin operations reconcile»; mientras tanto se bloquea una operación equivalente","opId":"OP#7","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","reconcileRequired":true,"remoteHttp":502,"state":"indeterminate","templateId":0}
+
+### estado indeterminada
+> agente uid=2001 GET /v1/operations/OP#7 body=<nil>
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:06Z","errorCode":"brevo_uncertain_http_502","expiresAt":"2026-11-21T12:32:06Z","finishedAt":"2026-11-21T12:17:07Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","opId":"OP#7","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","reconcileRequired":true,"remoteHttp":502,"state":"indeterminate","templateId":0}
+
+### preparar equivalente bloqueado
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<html>indeterminada</html> kind:create name:Nueva senderEmail:a@b.test senderName:Rem subject:Asunto]
+< 409
+< reconciliation_required: hay una operación equivalente con resultado INDETERMINADO sin conciliar: un operador debe comprobarla en Brevo y conciliarla antes de preparar otra igual
+
+### admin: aprobar indeterminada otra vez
+> admin uid=3001 POST /admin/v1/operations/OP#7/approve body=map[payloadSHA256:d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba]
+< 409
+< not_pending: la operación ya no está pendiente (estado indeterminate)
+
+### admin: conciliar sin evidencia
+> admin uid=3001 POST /admin/v1/operations/OP#7/reconcile body=map[resolution:applied]
+< 400
+< evidence_required: la conciliación exige una nota de evidencia de 10 a 500 caracteres, sin credenciales
+
+### admin: conciliar applied
+> admin uid=3001 POST /admin/v1/operations/OP#7/reconcile body=map[attest:true evidence:plantilla 4 verificada en el panel de Brevo resolution:applied templateId:4]
+< 200
+< {"account":"tienda-a","accountId":"acct-a","approvedBy":"op-admin","baseSHA256":"","createdAt":"2026-11-21T12:17:06Z","errorCode":"brevo_uncertain_http_502","expiresAt":"2026-11-21T12:32:06Z","finishedAt":"2026-11-21T12:17:07Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","opId":"OP#7","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","reconcileRequired":false,"reconciliation":{"at":"2026-11-21T12:17:12Z","by":"op-admin","evidence":"plantilla 4 verificada en el panel de Brevo","evidenceSHA256":"f8f636d40bfba84263efbc4c6c42a64acfd554802eb388c86abad199920ac30e","remoteIds":[4],"resolution":"applied","verification":"remote-verified"},"remoteHttp":502,"requester":{"name":"claude-agent","uid":2001,"pid":4001},"resultTemplateId":4,"state":"indeterminate","target":{"name":"Nueva","senderEmail":"a@b.test","subject":"Asunto"},"templateId":0}
+
+### admin: conciliar otra vez
+> admin uid=3001 POST /admin/v1/operations/OP#7/reconcile body=map[attest:true evidence:segunda conciliación no válida resolution:not_applied]
+< 409
+< already_reconciled: la operación ya fue conciliada
+
+### preparar equivalente tras conciliar
+> agente uid=2001 POST /v1/accounts/tienda-a/operations body=map[htmlContent:<html>indeterminada</html> kind:create name:Nueva senderEmail:a@b.test senderName:Rem subject:Asunto]
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:17:14Z","expiresAt":"2026-11-21T12:32:14Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#8","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","requiresApproval":true,"state":"pending","templateId":0}
+
+### preparar (fallará con 4xx)
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:17:15Z","expiresAt":"2026-11-21T12:32:15Z","htmlBytes":21,"htmlSHA256":"fc5577fd7f52b79e791e38cc3d29a6230d1ec4bbed73970b9699cdf2fd6b901c","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#9","payloadSHA256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","requiresApproval":true,"state":"pending","templateId":0}
+
+### admin: aprobar con 400 de Brevo (failed)
+> admin uid=3001 POST /admin/v1/operations/OP#9/approve body=map[payloadSHA256:04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6]
+< 502
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:15Z","errorCode":"brevo_http_400","expiresAt":"2026-11-21T12:32:15Z","finishedAt":"2026-11-21T12:17:16Z","htmlBytes":21,"htmlSHA256":"fc5577fd7f52b79e791e38cc3d29a6230d1ec4bbed73970b9699cdf2fd6b901c","kind":"create","opId":"OP#9","payloadSHA256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","state":"failed","templateId":0}
+
+### preparar (sobrevive al reinicio)
+> agente prepare create
+< 202
+< {"account":"tienda-a","createdAt":"2026-11-21T12:17:17Z","expiresAt":"2026-11-21T12:32:17Z","htmlBytes":36,"htmlSHA256":"91cf783a7ff4b2ce3a66a6f6b13c67b2d960248daa6fcc0d2ddab751825342f2","kind":"create","message":"operación PENDIENTE: no se ha escrito nada en Brevo; un operador debe aprobarla por el canal administrativo","opId":"OP#10","payloadSHA256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","requiresApproval":true,"state":"pending","templateId":0}
+
+=== servidor 1: archivos de operations/ ===
+[.json perm=600] {"id":"OP#3","state":"canceled","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","html_sha256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","html_bytes":26,"created_at":"2026-11-21T12:00:36Z","expires_at":"2026-11-21T12:15:36Z","finished_at":"2026-11-21T12:00:42Z","error_code":"canceled_by_requester","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#1","state":"executed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_sha256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","html_bytes":83,"created_at":"2026-11-21T12:00:34Z","expires_at":"2026-11-21T12:15:34Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:55Z","finished_at":"2026-11-21T12:00:55Z","result_template_id":3,"target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#5","state":"executed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"update","template_id":1,"payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_sha256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","html_bytes":33,"base_sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","created_at":"2026-11-21T12:00:58Z","expires_at":"2026-11-21T12:15:58Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:59Z","finished_at":"2026-11-21T12:00:59Z","result_template_id":1,"target":{"name":"Plantilla A1","subject":"Asunto A1"}}
+[.json perm=600] {"id":"OP#6","state":"expired","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","html_sha256":"47985dad1deedf0e7169a3ba1f5b36ddcf6beac87c8bf3d86cbf0a799ba596a1","html_bytes":22,"created_at":"2026-11-21T12:01:04Z","expires_at":"2026-11-21T12:16:04Z","finished_at":"2026-11-21T12:17:05Z","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#9","state":"failed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","html_sha256":"fc5577fd7f52b79e791e38cc3d29a6230d1ec4bbed73970b9699cdf2fd6b901c","html_bytes":21,"created_at":"2026-11-21T12:17:15Z","expires_at":"2026-11-21T12:32:15Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:17:16Z","finished_at":"2026-11-21T12:17:16Z","error_code":"brevo_http_400","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#7","state":"indeterminate","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_sha256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","html_bytes":26,"created_at":"2026-11-21T12:17:06Z","expires_at":"2026-11-21T12:32:06Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:17:07Z","finished_at":"2026-11-21T12:17:07Z","error_code":"brevo_uncertain_http_502","result_template_id":4,"target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"},"remote_http":502,"reconciliation":{"resolution":"applied","by":{"name":"op-admin","uid":3001,"pid":4001},"at":"2026-11-21T12:17:12Z","result_template_id":4,"verification":"remote-verified","evidence":"plantilla 4 verificada en el panel de Brevo","evidence_sha256":"f8f636d40bfba84263efbc4c6c42a64acfd554802eb388c86abad199920ac30e","remote_ids":[4]}}
+[.json perm=600] {"id":"OP#8","state":"pending","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload":{"v":1,"kind":"create","account_id":"acct-a","alias":"tienda-a","template_id":0,"name":"Nueva","subject":"Asunto","sender_email":"a@b.test","sender_name":"Rem","html":"\u003chtml\u003eindeterminada\u003c/html\u003e","base_sha256":""},"payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_sha256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","html_bytes":26,"created_at":"2026-11-21T12:17:14Z","expires_at":"2026-11-21T12:32:14Z","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#10","state":"pending","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload":{"v":1,"kind":"create","account_id":"acct-a","alias":"tienda-a","template_id":0,"name":"Nueva","subject":"Asunto","sender_email":"a@b.test","sender_name":"Rem","html":"\u003chtml\u003ependiente tras reinicio\u003c/html\u003e","base_sha256":""},"payload_sha256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","html_sha256":"91cf783a7ff4b2ce3a66a6f6b13c67b2d960248daa6fcc0d2ddab751825342f2","html_bytes":36,"created_at":"2026-11-21T12:17:17Z","expires_at":"2026-11-21T12:32:17Z","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#4","state":"rejected","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","html_sha256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","html_bytes":26,"created_at":"2026-11-21T12:00:37Z","expires_at":"2026-11-21T12:15:37Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"finished_at":"2026-11-21T12:00:51Z","error_code":"rejected_by_approver","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#2","state":"stale","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"update","template_id":1,"payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_sha256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","html_bytes":33,"base_sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","created_at":"2026-11-21T12:00:35Z","expires_at":"2026-11-21T12:15:35Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:57Z","finished_at":"2026-11-21T12:00:57Z","error_code":"remote_changed","target":{"name":"Plantilla A1","subject":"Asunto A1"}}
+=== servidor 1: auditoría ===
+{"ts":"2026-11-21T12:00:03Z","event":"accounts.list","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"operation":"accounts.list"}
+{"ts":"2026-11-21T12:00:04Z","event":"accounts.list","outcome":"denied","error_code":"identity_unknown","http_status":403,"requester_uid":9999,"requester_pid":4999}
+{"ts":"2026-11-21T12:00:05Z","event":"accounts.list","outcome":"denied","error_code":"wrong_channel","http_status":403,"requester":"op-admin","requester_uid":3001,"requester_pid":4001}
+{"ts":"2026-11-21T12:00:06Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:07Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":1}
+{"ts":"2026-11-21T12:00:08Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":2}
+{"ts":"2026-11-21T12:00:09Z","event":"read","outcome":"error","error_code":"http_502","http_status":502,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":99}
+{"ts":"2026-11-21T12:00:10Z","event":"read","outcome":"error","error_code":"http_400","http_status":400,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get"}
+{"ts":"2026-11-21T12:00:11Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-b","account_id":"acct-b","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:12Z","event":"read","outcome":"denied","error_code":"account_disabled","http_status":403,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-c","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:13Z","event":"read","outcome":"denied","error_code":"not_authorized","http_status":403,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-c","operation":"templates.get"}
+{"ts":"2026-11-21T12:00:14Z","event":"read","outcome":"error","error_code":"http_503","http_status":503,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-d","account_id":"acct-d","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:15Z","event":"read","outcome":"error","error_code":"http_503","http_status":503,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-e","account_id":"acct-e","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:16Z","event":"read","outcome":"error","error_code":"http_503","http_status":503,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-f","account_id":"acct-f","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:17Z","event":"read","outcome":"denied","error_code":"not_authorized","http_status":403,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"nadie","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:18Z","event":"read","outcome":"denied","error_code":"invalid_alias","http_status":400,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"operation":"templates.list"}
+{"ts":"2026-11-21T12:00:19Z","event":"read","outcome":"denied","error_code":"not_authorized","http_status":403,"requester":"other-agent","requester_uid":2002,"requester_pid":4002,"account":"tienda-a","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:20Z","event":"read","outcome":"ok","http_status":200,"requester":"other-agent","requester_uid":2002,"requester_pid":4002,"account":"tienda-b","account_id":"acct-b","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:21Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.list"}
+{"ts":"2026-11-21T12:00:22Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":1}
+{"ts":"2026-11-21T12:00:23Z","event":"legacy_write","outcome":"denied","error_code":"direct_write_removed","http_status":410,"requester_uid":2001,"requester_pid":4001,"operation":"POST"}
+{"ts":"2026-11-21T12:00:24Z","event":"legacy_write","outcome":"denied","error_code":"direct_write_removed","http_status":410,"requester_uid":2001,"requester_pid":4001,"operation":"PUT"}
+{"ts":"2026-11-21T12:00:25Z","event":"prepare","outcome":"denied","error_code":"not_authorized","http_status":403,"requester":"other-agent","requester_uid":2002,"requester_pid":4002,"account":"tienda-a"}
+{"ts":"2026-11-21T12:00:26Z","event":"prepare","outcome":"denied","error_code":"not_authorized","http_status":403,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-b","operation":"templates.create"}
+{"ts":"2026-11-21T12:00:31Z","event":"prepare","outcome":"denied","error_code":"stale_base","http_status":409,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","operation":"templates.update"}
+{"ts":"2026-11-21T12:00:32Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":1}
+{"ts":"2026-11-21T12:00:32Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":2}
+{"ts":"2026-11-21T12:00:33Z","event":"prepare","outcome":"denied","error_code":"template_active","http_status":403,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","operation":"templates.update"}
+{"ts":"2026-11-21T12:00:34Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#1","state":"pending","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:35Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#2","state":"pending","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:00:36Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#3","state":"pending","payload_sha256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","html_bytes":26}
+{"ts":"2026-11-21T12:00:37Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#4","state":"pending","payload_sha256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","html_bytes":26}
+{"ts":"2026-11-21T12:00:42Z","event":"cancel","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#3","state":"canceled","payload_sha256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","html_bytes":26}
+{"ts":"2026-11-21T12:00:45Z","event":"admin.list","outcome":"denied","error_code":"not_an_approver","http_status":403,"requester_uid":2001,"requester_pid":4001}
+{"ts":"2026-11-21T12:00:46Z","event":"admin.list","outcome":"denied","error_code":"not_an_approver","http_status":403,"requester_uid":9999,"requester_pid":4999}
+{"ts":"2026-11-21T12:00:49Z","event":"admin.content","outcome":"ok","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#1","state":"pending","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:50Z","event":"admin.show","outcome":"denied","error_code":"not_found","http_status":404,"approver":"op-admin-b","approver_uid":3002,"approver_pid":4002,"op_id":"OP#1"}
+{"ts":"2026-11-21T12:00:51Z","event":"reject","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#4","state":"rejected","payload_sha256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","html_bytes":26}
+{"ts":"2026-11-21T12:00:52Z","event":"approve","outcome":"denied","error_code":"hash_mismatch","http_status":409,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#1","state":"pending","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:54Z","event":"approve","outcome":"denied","error_code":"not_found","http_status":404,"approver":"op-admin-b","approver_uid":3002,"approver_pid":4002,"op_id":"OP#1"}
+{"ts":"2026-11-21T12:00:55Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#1","state":"executing","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:55Z","event":"execute","outcome":"ok","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","template_id":3,"op_id":"OP#1","state":"executed","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:56Z","event":"approve","outcome":"denied","error_code":"not_pending","http_status":409,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","template_id":3,"op_id":"OP#1","state":"executed","payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_bytes":83}
+{"ts":"2026-11-21T12:00:57Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#2","state":"executing","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:00:57Z","event":"execute","outcome":"error","error_code":"remote_changed","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#2","state":"stale","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:00:57Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":1}
+{"ts":"2026-11-21T12:00:58Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#5","state":"pending","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:00:59Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#5","state":"executing","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:00:59Z","event":"execute","outcome":"ok","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.update","template_id":1,"op_id":"OP#5","state":"executed","payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_bytes":33}
+{"ts":"2026-11-21T12:01:01Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.list"}
+{"ts":"2026-11-21T12:01:02Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.get","template_id":3}
+{"ts":"2026-11-21T12:01:04Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#6","state":"pending","payload_sha256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","html_bytes":22}
+{"ts":"2026-11-21T12:17:05Z","event":"approve","outcome":"denied","error_code":"expired","http_status":410,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#6","state":"expired","payload_sha256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","html_bytes":22}
+{"ts":"2026-11-21T12:17:06Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#7","state":"pending","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26}
+{"ts":"2026-11-21T12:17:07Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#7","state":"executing","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26}
+{"ts":"2026-11-21T12:17:07Z","event":"execute","outcome":"error","error_code":"brevo_uncertain_http_502","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#7","state":"indeterminate","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26}
+{"ts":"2026-11-21T12:17:09Z","event":"prepare","outcome":"denied","error_code":"reconciliation_required","http_status":409,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","operation":"templates.create"}
+{"ts":"2026-11-21T12:17:10Z","event":"approve","outcome":"denied","error_code":"not_pending","http_status":409,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#7","state":"indeterminate","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26}
+{"ts":"2026-11-21T12:17:12Z","event":"reconcile","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","template_id":4,"op_id":"OP#7","state":"indeterminate","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26,"verification":"remote-verified","evidence_sha256":"f8f636d40bfba84263efbc4c6c42a64acfd554802eb388c86abad199920ac30e","resolution":"applied"}
+{"ts":"2026-11-21T12:17:14Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#8","state":"pending","payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_bytes":26}
+{"ts":"2026-11-21T12:17:15Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#9","state":"pending","payload_sha256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","html_bytes":21}
+{"ts":"2026-11-21T12:17:16Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#9","state":"executing","payload_sha256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","html_bytes":21}
+{"ts":"2026-11-21T12:17:16Z","event":"execute","outcome":"error","error_code":"brevo_http_400","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#9","state":"failed","payload_sha256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","html_bytes":21}
+{"ts":"2026-11-21T12:17:17Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#10","state":"pending","payload_sha256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","html_bytes":36}
+=== servidor 1: registro ===
+Brevo request GET /99: HTTP 404 cuenta=tienda-a
+Brevo CREATE plantilla id=3 cuenta=tienda-a op=OP#1
+Brevo UPDATE plantilla id=1 cuenta=tienda-a op=OP#5
+Brevo request POST : HTTP 502 cuenta=tienda-a
+INDETERMINADA op=OP#7 cuenta=tienda-a código=brevo_uncertain_http_502 http=502: comprobar en Brevo y conciliar
+Brevo request POST : HTTP 400 cuenta=tienda-a
+=== servidor 1: llamadas salientes a Brevo (cuenta A) ===
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/99? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003c!DOCTYPE html\u003e\r\n\u003cbody\u003e{{ params.n }} {% if a %}b{% endif %} ñ 日本 €\u003c/body\u003e\n\n","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+PUT /v3/smtp/templates/1? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003ea1 v2 {{ params.x }}\u003c/html\u003e"}
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/3? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003eindeterminada\u003c/html\u003e","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/3? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/4? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003efallará\u003c/html\u003e","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+=== servidor 1: llamadas salientes a Brevo (cuenta B) ===
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-B accept=application/json ct= body=
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-B accept=application/json ct= body=
+=== servidor 1: llamadas con clave desconocida: 0 ===
+
+### tras reinicio: mis operaciones
+> agente GET /v1/operations
+< 200
+< {"count":10,"operations":[{"account":"tienda-a","createdAt":"2026-11-21T12:17:17Z","expiresAt":"2026-11-21T12:32:17Z","htmlBytes":36,"htmlSHA256":"91cf783a7ff4b2ce3a66a6f6b13c67b2d960248daa6fcc0d2ddab751825342f2","kind":"create","opId":"OP#10","payloadSHA256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","state":"pending","templateId":0},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:15Z","errorCode":"brevo_http_400","expiresAt":"2026-11-21T12:32:15Z","finishedAt":"2026-11-21T12:17:16Z","htmlBytes":21,"htmlSHA256":"fc5577fd7f52b79e791e38cc3d29a6230d1ec4bbed73970b9699cdf2fd6b901c","kind":"create","opId":"OP#9","payloadSHA256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","state":"failed","templateId":0},{"account":"tienda-a","createdAt":"2026-11-21T12:17:14Z","expiresAt":"2026-11-21T12:32:14Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","opId":"OP#8","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","state":"pending","templateId":0},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:06Z","errorCode":"brevo_uncertain_http_502","expiresAt":"2026-11-21T12:32:06Z","finishedAt":"2026-11-21T12:17:07Z","htmlBytes":26,"htmlSHA256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","kind":"create","opId":"OP#7","payloadSHA256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","reconcileRequired":false,"reconciliation":{"at":"2026-11-21T12:17:12Z","by":"op-admin","resolution":"applied","verification":"remote-verified"},"remoteHttp":502,"resultTemplateId":4,"state":"indeterminate","templateId":0},{"account":"tienda-a","createdAt":"2026-11-21T12:01:04Z","expiresAt":"2026-11-21T12:16:04Z","finishedAt":"2026-11-21T12:17:05Z","htmlBytes":22,"htmlSHA256":"47985dad1deedf0e7169a3ba1f5b36ddcf6beac87c8bf3d86cbf0a799ba596a1","kind":"create","opId":"OP#6","payloadSHA256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","state":"expired","templateId":0},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:58Z","expiresAt":"2026-11-21T12:15:58Z","finishedAt":"2026-11-21T12:00:59Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#5","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","resultTemplateId":1,"state":"executed","templateId":1},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:37Z","errorCode":"rejected_by_approver","expiresAt":"2026-11-21T12:15:37Z","finishedAt":"2026-11-21T12:00:51Z","htmlBytes":26,"htmlSHA256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","kind":"create","opId":"OP#4","payloadSHA256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","state":"rejected","templateId":0},{"account":"tienda-a","createdAt":"2026-11-21T12:00:36Z","errorCode":"canceled_by_requester","expiresAt":"2026-11-21T12:15:36Z","finishedAt":"2026-11-21T12:00:42Z","htmlBytes":26,"htmlSHA256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","kind":"create","opId":"OP#3","payloadSHA256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","state":"canceled","templateId":0},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:35Z","errorCode":"remote_changed","expiresAt":"2026-11-21T12:15:35Z","finishedAt":"2026-11-21T12:00:57Z","htmlBytes":33,"htmlSHA256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","kind":"update","opId":"OP#2","payloadSHA256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","state":"stale","templateId":1},{"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:00:34Z","expiresAt":"2026-11-21T12:15:34Z","finishedAt":"2026-11-21T12:00:55Z","htmlBytes":83,"htmlSHA256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","kind":"create","opId":"OP#1","payloadSHA256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","resultTemplateId":3,"state":"executed","templateId":0}]}
+
+### tras reinicio: aprobar pendiente
+> admin approve
+< 200
+< {"account":"tienda-a","approvedBy":"op-admin","createdAt":"2026-11-21T12:17:17Z","executed":true,"expiresAt":"2026-11-21T12:32:17Z","finishedAt":"2026-11-21T12:17:17Z","htmlBytes":36,"htmlSHA256":"91cf783a7ff4b2ce3a66a6f6b13c67b2d960248daa6fcc0d2ddab751825342f2","kind":"create","opId":"OP#10","payloadSHA256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","resultTemplateId":5,"state":"executed","templateId":0}
+
+=== servidor 2 (tras reinicio): archivos de operations/ ===
+[.json perm=600] {"id":"OP#3","state":"canceled","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"a8dc9ef33dbdaafe1b271eb2cdd95d94a73e01a700e4e8939db59eb982980144","html_sha256":"fc2fdba3a7b5c401c091c1217be7d9d2bb41f76d4c6a6e74bc5b92e9353edf93","html_bytes":26,"created_at":"2026-11-21T12:00:36Z","expires_at":"2026-11-21T12:15:36Z","finished_at":"2026-11-21T12:00:42Z","error_code":"canceled_by_requester","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#1","state":"executed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"25136f094ed2cb10bc6703d7011eda90320858a00e11ff48dec938df2ada145e","html_sha256":"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69","html_bytes":83,"created_at":"2026-11-21T12:00:34Z","expires_at":"2026-11-21T12:15:34Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:55Z","finished_at":"2026-11-21T12:00:55Z","result_template_id":3,"target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#10","state":"executed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","html_sha256":"91cf783a7ff4b2ce3a66a6f6b13c67b2d960248daa6fcc0d2ddab751825342f2","html_bytes":36,"created_at":"2026-11-21T12:17:17Z","expires_at":"2026-11-21T12:32:17Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:17:17Z","finished_at":"2026-11-21T12:17:17Z","result_template_id":5,"target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#5","state":"executed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"update","template_id":1,"payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_sha256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","html_bytes":33,"base_sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","created_at":"2026-11-21T12:00:58Z","expires_at":"2026-11-21T12:15:58Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:59Z","finished_at":"2026-11-21T12:00:59Z","result_template_id":1,"target":{"name":"Plantilla A1","subject":"Asunto A1"}}
+[.json perm=600] {"id":"OP#6","state":"expired","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"ed336059fa7b54d6c92939d492075992fd4165d43075f21a8885e9f0a3343c07","html_sha256":"47985dad1deedf0e7169a3ba1f5b36ddcf6beac87c8bf3d86cbf0a799ba596a1","html_bytes":22,"created_at":"2026-11-21T12:01:04Z","expires_at":"2026-11-21T12:16:04Z","finished_at":"2026-11-21T12:17:05Z","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#9","state":"failed","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"04d258c8dae3a5f9c7ab86679d12feb0025908def842eb389b7fc88fd01353a6","html_sha256":"fc5577fd7f52b79e791e38cc3d29a6230d1ec4bbed73970b9699cdf2fd6b901c","html_bytes":21,"created_at":"2026-11-21T12:17:15Z","expires_at":"2026-11-21T12:32:15Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:17:16Z","finished_at":"2026-11-21T12:17:16Z","error_code":"brevo_http_400","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#7","state":"indeterminate","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_sha256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","html_bytes":26,"created_at":"2026-11-21T12:17:06Z","expires_at":"2026-11-21T12:32:06Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:17:07Z","finished_at":"2026-11-21T12:17:07Z","error_code":"brevo_uncertain_http_502","result_template_id":4,"target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"},"remote_http":502,"reconciliation":{"resolution":"applied","by":{"name":"op-admin","uid":3001,"pid":4001},"at":"2026-11-21T12:17:12Z","result_template_id":4,"verification":"remote-verified","evidence":"plantilla 4 verificada en el panel de Brevo","evidence_sha256":"f8f636d40bfba84263efbc4c6c42a64acfd554802eb388c86abad199920ac30e","remote_ids":[4]}}
+[.json perm=600] {"id":"OP#8","state":"pending","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload":{"v":1,"kind":"create","account_id":"acct-a","alias":"tienda-a","template_id":0,"name":"Nueva","subject":"Asunto","sender_email":"a@b.test","sender_name":"Rem","html":"\u003chtml\u003eindeterminada\u003c/html\u003e","base_sha256":""},"payload_sha256":"d1f6d6b37161675b1aa002c5878d33b15b66b06f222400a46970cb28172da9ba","html_sha256":"7081866a61561fc03357bf47a066ff49599855ec15737ae5cff8501ef7b49daa","html_bytes":26,"created_at":"2026-11-21T12:17:14Z","expires_at":"2026-11-21T12:32:14Z","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#4","state":"rejected","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"8ee25546fe814ffb9e9cef32d8366065263b2062913d9d87a17ef53d844277ae","html_sha256":"424cf9fb116e2f93d508a89fe33db354187715aa6d253f30bd2b4613605efe97","html_bytes":26,"created_at":"2026-11-21T12:00:37Z","expires_at":"2026-11-21T12:15:37Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"finished_at":"2026-11-21T12:00:51Z","error_code":"rejected_by_approver","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+[.json perm=600] {"id":"OP#2","state":"stale","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"update","template_id":1,"payload_sha256":"6625e8533bd967b1f29592f1f89ea80759f4429948a0b5accc3ff07960695f0d","html_sha256":"dac752386881a44ed89670197884d834785b0ba32bbea9fe34cbc527b3cd08f8","html_bytes":33,"base_sha256":"4589c19f7121dc56df3637a6243f645512f1dc72985367d7f46ab105f1021f04","created_at":"2026-11-21T12:00:35Z","expires_at":"2026-11-21T12:15:35Z","approver":{"name":"op-admin","uid":3001,"pid":4001},"approved_at":"2026-11-21T12:00:57Z","finished_at":"2026-11-21T12:00:57Z","error_code":"remote_changed","target":{"name":"Plantilla A1","subject":"Asunto A1"}}
+=== servidor 2 (tras reinicio): auditoría ===
+{"ts":"2026-11-21T12:17:17Z","event":"approve","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#10","state":"executing","payload_sha256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","html_bytes":36}
+{"ts":"2026-11-21T12:17:17Z","event":"execute","outcome":"ok","requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"approver":"op-admin","approver_uid":3001,"approver_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","template_id":5,"op_id":"OP#10","state":"executed","payload_sha256":"96227706d52b489895f5b75ac9a6f44f53d1c94a225d2072e7e7c57e4ffc8756","html_bytes":36}
+=== servidor 2 (tras reinicio): registro ===
+Brevo CREATE plantilla id=5 cuenta=tienda-a op=OP#10
+=== servidor 2 (tras reinicio): llamadas salientes a Brevo (cuenta A) ===
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/99? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/2? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003c!DOCTYPE html\u003e\r\n\u003cbody\u003e{{ params.n }} {% if a %}b{% endif %} ñ 日本 €\u003c/body\u003e\n\n","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/1? key=KEY-A accept=application/json ct= body=
+PUT /v3/smtp/templates/1? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003ea1 v2 {{ params.x }}\u003c/html\u003e"}
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/3? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003eindeterminada\u003c/html\u003e","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/3? key=KEY-A accept=application/json ct= body=
+GET /v3/smtp/templates/4? key=KEY-A accept=application/json ct= body=
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003efallará\u003c/html\u003e","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+POST /v3/smtp/templates? key=KEY-A accept=application/json ct=application/json body={"htmlContent":"\u003chtml\u003ependiente tras reinicio\u003c/html\u003e","isActive":false,"sender":{"email":"a@b.test","name":"Rem"},"subject":"Asunto","templateName":"Nueva"}
+=== servidor 2 (tras reinicio): llamadas salientes a Brevo (cuenta B) ===
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-B accept=application/json ct= body=
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-B accept=application/json ct= body=
+=== servidor 2 (tras reinicio): llamadas con clave desconocida: 0 ===
+
+### sin canal administrativo: preparar
+> agente prepare create
+< 503
+< writes_disabled: las escrituras están deshabilitadas: no hay canal de aprobación disponible
+
+### auditoría caída: preparar
+> agente prepare create
+< 500
+< audit_failure: no se pudo registrar la auditoría; operación descartada
+
+### auditoría caída: lectura
+> agente GET lista
+< 200
+< {"count":0,"returned":0,"templates":[]}
+
+=== auditoría caída: archivos de operations/ ===
+[.json perm=600] {"id":"OP#11","state":"canceled","requester":{"name":"claude-agent","uid":2001,"pid":4001},"account_id":"acct-a","alias":"tienda-a","kind":"create","template_id":0,"payload_sha256":"a97b3ce23db1b8a04e6e3f896232925971652f661f813f3315ce0489b6e9c460","html_sha256":"fe0538aeef215b25833f384f5003e9a53be07d2c98d70752db865b8d7de6cae1","html_bytes":28,"created_at":"2026-11-21T12:00:00Z","expires_at":"2026-11-21T12:15:00Z","finished_at":"2026-11-21T12:00:00Z","error_code":"canceled_by_requester","target":{"name":"Nueva","subject":"Asunto","sender_email":"a@b.test"}}
+=== auditoría caída: auditoría ===
+{"ts":"2026-11-21T12:00:00Z","event":"prepare","outcome":"ok","http_status":202,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.create","op_id":"OP#11","state":"pending","payload_sha256":"a97b3ce23db1b8a04e6e3f896232925971652f661f813f3315ce0489b6e9c460","html_bytes":28}
+{"ts":"2026-11-21T12:00:00Z","event":"read","outcome":"ok","http_status":200,"requester":"claude-agent","requester_uid":2001,"requester_pid":4001,"account":"tienda-a","account_id":"acct-a","operation":"templates.list"}
+=== auditoría caída: registro ===
+AUDIT-ERROR prepare: disco lleno
+AUDIT-ERROR no se pudo registrar el evento read: disco lleno
+=== auditoría caída: llamadas salientes a Brevo (cuenta A) ===
+GET /v3/smtp/templates?limit=50&offset=0 key=KEY-A accept=application/json ct= body=
+=== auditoría caída: llamadas salientes a Brevo (cuenta B) ===
+=== auditoría caída: llamadas con clave desconocida: 0 ===
+

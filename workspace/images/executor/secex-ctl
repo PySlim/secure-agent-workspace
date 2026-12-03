@@ -1,0 +1,6 @@
+#!/bin/sh
+# secure-executor-ctl sobre la raíz del contenedor (/srv/secex): sin systemd, useradd ni chown.
+# --confirm yes-no: here only a person on the host reaches this tool (podman exec), so a reviewed change is confirmed
+# with [s/N]; escalations (execution without approval, removing a connection) still require the typed phrase.
+# --context container: reviews show «podman exec» as the origin and restart hints name ws, not systemctl.
+exec /usr/local/sbin/secure-executor-ctl --root /srv/secex --service-user secex --worker-user claude --confirm yes-no --context container "$@"

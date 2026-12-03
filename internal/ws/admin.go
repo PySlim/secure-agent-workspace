@@ -1,0 +1,144 @@
+package ws
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrNoExecutor: WS_EXECUTOR=none has no executor to administer.
+var ErrNoExecutor = errors.New("there is no executor (WS_EXECUTOR=none)")
+
+// requireExecutor checks the executor is the container one and is running.
+func (x *Executor) requireExecutor() error {
+	switch x.Cfg.Executor {
+	case ExecutorContainer:
+	case ExecutorHost:
+		return ErrHostMode
+	default:
+		return ErrNoExecutor
+	}
+	if ContainerState(x.RT, x.Cfg.ExecutorContainer()) != "running" {
+		return fmt.Errorf("the executor (%s) is not running: start it with «ws start» (the shared containers do not start by themselves after a reboot)", x.Cfg.ExecutorContainer())
+	}
+	return nil
+}
+
+// InExecutor runs a command in the executor attached to the terminal (approvals are confirmed there).
+func (x *Executor) InExecutor(args ...string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	return x.RT.Interactive(append([]string{"exec", "-it", x.Cfg.ExecutorContainer()}, args...)...)
+}
+
+// Admin runs secure-exec-admin (approvals) as the executor's root, which only the host reaches.
+func (x *Executor) Admin(args ...string) error {
+	return x.InExecutor(append([]string{"secure-exec-admin"}, args...)...)
+}
+
+// Ctl runs secure-executor-ctl (configuration) in the executor.
+func (x *Executor) Ctl(args ...string) error {
+	return x.InExecutor(append([]string{"secex-ctl"}, args...)...)
+}
+
+// CtlRead runs a read-only secure-executor-ctl command without a terminal (its output can be piped).
+func (x *Executor) CtlRead(args ...string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	return x.RT.Interactive(append([]string{"exec", x.Cfg.ExecutorContainer(), "secex-ctl"}, args...)...)
+}
+
+// AddConnectionManual adds a connection from «secure-executor-ctl connection propose» options (the manifest is the
+// usual way): proposal, apply (passwords are typed in the executor's terminal), enable, restart.
+func (x *Executor) AddConnectionManual(args []string) error {
+	alias := ""
+	for i, a := range args {
+		if a == "--alias" && i+1 < len(args) {
+			alias = args[i+1]
+		}
+	}
+	if alias == "" {
+		return errors.New("usage: ws conn add --alias ALIAS --engine … (the options of «secure-executor-ctl connection propose»)")
+	}
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	prop := x.proposalPath("conn-" + alias)
+	if _, err := x.RT.Output(append(append([]string{"exec", x.Cfg.ExecutorContainer(), "secex-ctl", "connection", "propose"}, args...), "--out", prop)...); err != nil {
+		return err
+	}
+	fmt.Fprintln(x.Out, "== add the connection (passwords are not echoed; it starts DISABLED)")
+	if err := x.RT.Interactive("exec", "-it", x.Cfg.ExecutorContainer(), "secex-ctl", "connection", "apply", "--proposal", prop); err != nil {
+		return err
+	}
+	fmt.Fprintln(x.Out, "== enable "+alias)
+	if err := x.change("enable-"+alias, "enable", "--alias", alias); err != nil {
+		return err
+	}
+	if err := x.Restart(); err != nil {
+		return err
+	}
+	fmt.Fprintf(x.Out, "Grant the agent operations with: ws grant %s test,schemas,tables,columns,query\n", alias)
+	return nil
+}
+
+// ChangeConnection enables, disables or removes a connection, then restarts the executor.
+func (x *Executor) ChangeConnection(kind, alias string) error {
+	if kind != "enable" && kind != "disable" && kind != "remove" {
+		return fmt.Errorf("unknown change %q", kind)
+	}
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if err := x.change(kind+"-"+alias, kind, "--alias", alias); err != nil {
+		return err
+	}
+	return x.Restart()
+}
+
+// ChangeGrant grants or revokes operations of the project's agent.
+func (x *Executor) ChangeGrant(kind, alias string, ops []string) error {
+	if kind != "grant" && kind != "revoke" {
+		return fmt.Errorf("unknown change %q", kind)
+	}
+	if x.Project == nil {
+		return ErrNoProject
+	}
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if err := x.change(kind+"-"+alias, kind, "--alias", alias, "--identity", x.agent(), "--ops", strings.Join(ops, ",")); err != nil {
+		return err
+	}
+	return x.Restart()
+}
+
+// checkScript runs inside a workspace: who the agent is, its privileges, the executor, GitHub and the network
+// confinement (only the egress proxy's allow-list is reachable).
+const checkScript = `
+echo "== identity";   id
+echo "== privileges"; grep -E "^(CapEff|CapBnd|NoNewPrivs)" /proc/self/status
+echo "== executor";   if command -v secure-exec >/dev/null; then secure-exec db connections list || true; else echo "(no secure-exec)"; fi
+echo "== github";     if [ -n "${GH_TOKEN:-}" ]; then gh api user --jq "\"token of \" + .login" 2>&1 || true; else echo "(no token)"; fi
+echo "== allowed by the proxy (api.anthropic.com)"; curl -sS -o /dev/null -w "%{http_code}\n" --max-time 15 https://api.anthropic.com/ || true
+echo "== refused by the proxy (example.com)"
+curl -sS -o /dev/null --max-time 10 https://example.com/ 2>/dev/null && echo "REACHABLE!" || echo "blocked (correct)"
+echo "== direct exit without the proxy (api.anthropic.com)"
+curl -sS -o /dev/null --noproxy "*" --max-time 5 https://api.anthropic.com/ 2>/dev/null && echo "REACHABLE!" || echo "no route (correct)"
+echo "== external DNS (example.com)"
+getent hosts example.com >/dev/null && echo "resolves (the proxy still filters)" || echo "does not resolve (correct)"
+`
+
+// CheckWorkspace runs checkScript in the project's workspace.
+func (x *Executor) CheckWorkspace() error {
+	if x.Project == nil {
+		return ErrNoProject
+	}
+	name := x.wsContainer()
+	if ContainerState(x.RT, name) != "running" {
+		return fmt.Errorf("%s is not running (ws claude %s or ws shell %s starts it)", name, x.Project.Name, x.Project.Name)
+	}
+	return x.RT.Interactive("exec", "--user", x.wsUser(), "--workdir", "/workspace", name, "sh", "-c", checkScript)
+}

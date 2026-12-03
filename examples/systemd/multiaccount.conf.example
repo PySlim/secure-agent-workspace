@@ -1,0 +1,38 @@
+# EJEMPLO v0.2.0-f3 (no se instala solo; F4 lo automatizará). Añadir al drop-in existente
+# /etc/systemd/system/secure-executor.service.d/override.conf
+#
+# Cada LoadCredential entrega un archivo propiedad de root a $CREDENTIALS_DIRECTORY.
+# El NOMBRE a la izquierda del ":" es el identificador que aparece en "credential" dentro de
+# accounts.json. Los archivos de la derecha son root:root 0600 y NUNCA se versionan.
+# accounts.json y policy.json no contienen secretos.
+[Service]
+LoadCredential=accounts.json:/etc/secure-executor/accounts.json
+LoadCredential=policy.json:/etc/secure-executor/policy.json
+# Ya existente en v0.1 (no cambia):
+LoadCredential=brevo_api_key:/etc/secure-executor/brevo-api-key
+# Cuentas nuevas:
+LoadCredential=brevo_tienda_b:/etc/secure-executor/credentials/tienda-b
+
+# --- Canal administrativo y estado (nuevo en F3; corregido en F3-C01, hallazgo H-2) ---
+# El socket administrativo vive en un directorio de ejecución PROPIO y DEDICADO
+# (/run/secure-executor-admin). Cómo debe quedar (el servicio lo ESTABLECE y VERIFICA al
+# arrancar; si no coincide NO abre el canal y las escrituras quedan en 503 writes_disabled):
+#
+#     /run/secure-executor-admin   brevo-svc:secure-exec-admin   0750   (solo ese grupo atraviesa)
+#     /run/secure-executor         brevo-svc:secure-exec         0750   (el grupo del agente)
+#
+# RuntimeDirectory= crea AMBOS directorios con el grupo del servicio (secure-exec, el del
+# agente) y por eso NO basta por sí solo. IMPORTANTE (F5, systemd real): systemd reaplica el
+# propietario de RuntimeDirectory= antes de CADA proceso, así que un ExecStartPre con chgrp NO
+# sobrevive. Quien fija y verifica el directorio es el propio servicio al arrancar (propietario,
+# grupo administrativo, 0750, sin archivos ajenos, no compartido, grupo administrativo ≠ grupo
+# del agente); para ello necesita chown/fchownat: si usa SystemCallFilter=~@privileged debe
+# volver a permitir «SystemCallFilter=@chown». Si no puede, NO abre el canal (escrituras 503).
+# El grupo secure-exec-admin lo crea el administrador (groupadd --system secure-exec-admin) y
+# solo debe contener a los humanos aprobadores; el servicio debe pertenecer a él; el agente NO.
+RuntimeDirectory=secure-executor secure-executor-admin
+RuntimeDirectoryMode=0750
+SupplementaryGroups=secure-exec-admin
+StateDirectory=secure-executor
+StateDirectoryMode=0700
+UMask=0077

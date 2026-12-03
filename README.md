@@ -1,0 +1,157 @@
+# Secure Executor
+
+> **Prerelease (`ws` 0.4.0-rc5; system install 0.3.0-rc3). Not audited by a third party, not stable, not production-ready.** Read [Known limitations](#known-limitations) before using it with anything that matters. Use throwaway databases and test accounts.
+
+Secure Executor lets an AI coding agent (such as Claude Code) work with external services **without ever holding their credentials**. A small local daemon keeps the credentials, exposes a narrow API over a Unix socket, and turns every write into a *prepared* operation that a human operator must approve from a separate identity.
+
+*Versión en español: [README.es.md](README.es.md).*
+
+There are two ways to run it:
+
+- **`ws` (recommended)**: a single launcher that runs Claude Code in an isolated, rootless Podman container per project, with secure-executor in a container next to it and an egress proxy with a domain allowlist. No root, no systemd. See [Getting started with ws](#getting-started-with-ws).
+- **System install** (Linux with systemd, as root): the daemon as a systemd service and the agent as a dedicated Unix user. See [Alternative: system install](#alternative-system-install-linux--systemd).
+
+## The problem
+
+Giving an agent an API key or a database password means the agent (and anything that can steer it, like a prompt injection) can do whatever that credential allows. Secure Executor separates:
+
+| Concern | How it is separated |
+|---|---|
+| **Agent identity** | The agent runs as a dedicated Unix user (`claude-worker` by default) with no sudo, no `wheel`, no `docker`. The daemon identifies callers by kernel peer credentials (`SO_PEERCRED`). |
+| **Service credentials** | Stored root-only (`0600`) and handed to the daemon through systemd `LoadCredential`. The agent never sees them. |
+| **Read permissions** | A per-identity, per-connection policy decides which read operations the agent may run. Read-only database roles are separate from write roles. |
+| **Preparing changes** | The agent can only *prepare* a write; preparing changes nothing. |
+| **Administrative approval** | A different, administrative identity reviews and approves on another channel (a separate socket). The agent cannot reach it. |
+| **Controlled execution** | Only after approval does the daemon execute the exact prepared operation, with limits, auditing and reconciliation of uncertain outcomes. |
+
+## Architecture
+
+```
+ agent (claude-worker) --secure-exec--> [agent socket] --\
+                                                          secure-executor (daemon, systemd, dedicated user)
+ operator (admin identity) --secure-exec-admin--> [admin socket] --/        |  credentials via LoadCredential
+                                                                            +--> Brevo API / PostgreSQL / Oracle
+ root --secure-executor-ctl--> install, accounts, connections, policy, backup, rollback, doctor
+```
+Four executables: `secure-executor` (daemon), `secure-exec` (agent CLI), `secure-exec-admin` (approver CLI), `secure-executor-ctl` (administration).
+
+## Current capabilities
+
+- **Brevo**: read; write operations (templates) prepared by the agent and approved by an operator.
+- **PostgreSQL**: bounded reads and structured DML (INSERT/UPDATE/DELETE, no free-form write SQL, no DDL) prepared by the agent and approved by an operator.
+- **Oracle**: read-only (verified TLS, wallet or CA).
+- Policy per identity and connection; connections are created **disabled**, production connections cannot be written to.
+- Audit log, backups, rollback, and a `doctor` diagnostic.
+
+No new connectors or features are planned in this release line; see the [CHANGELOG](CHANGELOG.md).
+
+## Security model (short version)
+
+Read [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md). The essentials:
+
+- Human approval is only a real barrier if **the agent cannot become root**. If you run the agent under a user that has `sudo`, `wheel` or `docker` access (known risk **R1**), a compromised agent can bypass preparation/approval separation. Install with a dedicated agent identity (the installer creates one and refuses to continue if it has privileged groups).
+- Requiring an interactive terminal to approve does **not**, by itself, prove that a human is present.
+- Nothing here has been independently audited.
+
+## Getting started with ws
+
+Requirements: Podman working rootless (on Linux, a 65536-id range in `/etc/subuid` and `/etc/subgid`; on macOS and Windows, a `podman machine`). Linux amd64 is the tested platform; macOS and Windows builds exist but have **not been tested on real machines yet**, and container images are built for amd64 only (Apple Silicon runs them emulated).
+
+Install the binary from a GitHub release (it checks the download against the release's `SHA256SUMS`). There are only prereleases so far, which GitHub's `latest` links skip, so name the version:
+
+```
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh      # Linux, macOS
+$env:WS_VERSION='0.4.0-rc5'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.ps1 | iex   # Windows (PowerShell)
+```
+The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
+
+Then:
+
+```
+ws doctor                                 # checks Podman, ids, disk… and says how to fix what is missing
+ws init                                   # asks the configuration and pulls the release images (pinned by digest)
+ws start                                  # executor and egress proxy
+ws manifest init && ws project add --file .claude-ws.yaml    # one workspace per project (from the repo's clone)
+ws claude NAME                            # Claude Code inside the project's workspace
+ws pending | ws approve ID | ws reject ID # approve the agent's writes from the host
+```
+To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
+`ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
+
+## Alternative: system install (Linux + systemd)
+
+### Requirements
+
+Linux x86_64 with systemd ≥ 250, installed as root. The installer recognises **Ubuntu 24.04 LTS** and **Arch/Manjaro**. Only linux/amd64 is built. See [docs/opensource/ARCH-COMPAT.md](docs/opensource/ARCH-COMPAT.md) for what has and has not been tested.
+
+### Install (clean machine)
+
+Release packages are published as GitHub *pre-releases*. Verify before you run anything:
+
+```
+sha256sum secure-executor-0.3.0-rc3-linux-amd64.tar.gz       # compare with the hash in the release notes (ideally obtained from a second channel)
+sudo install -d -m 700 /root/secex && sudo tar -xzf secure-executor-0.3.0-rc3-linux-amd64.tar.gz -C /root/secex
+cd /root/secex/secure-executor-0.3.0-rc3-linux-amd64
+sudo ./install.sh --dry-run --expect-sha256 <sha256 of secure-executor-ctl from the release notes> --approver <your-admin-user>
+sudo ./install.sh --install --expect-sha256 <same>   --approver <your-admin-user>
+sudo ./install.sh --verify
+```
+The installation is **inactive on purpose**: no accounts, credentials or connectors exist until you add them. Artifacts are **not signed yet** (see [SECURITY.md](SECURITY.md)); the SHA-256 reference is the only provenance check.
+
+### Initial configuration and usage
+
+Run administrative steps as root on a terminal that is *not* the agent's session. Full walkthrough (currently in Spanish): [docs/distribucion/INSTALL-GUIDE.md](docs/distribucion/INSTALL-GUIDE.md). In outline, with a disposable PostgreSQL on localhost:
+
+```
+sudo secure-executor-ctl connection propose --alias lab-pg --engine postgresql --project demo --env dev \
+     --host 127.0.0.1 --port 5432 --database labdb --read-user lab_reader --write-user lab_writer --tls-mode disable --out lab-pg.json
+sudo secure-executor-ctl connection apply --proposal lab-pg.json            # reviews, asks for passwords without echo; the connection is created DISABLED
+sudo secure-executor-ctl change propose migrate-v2 --out migrate.json && sudo secure-executor-ctl change apply --proposal migrate.json   # new installs start with policy v1
+sudo secure-executor-ctl change propose enable --alias lab-pg --out enable.json && sudo secure-executor-ctl change apply --proposal enable.json
+sudo secure-executor-ctl change propose grant --alias lab-pg --identity <agent-identity> --ops test,schemas,tables,columns,query,change --out grant.json
+sudo secure-executor-ctl change apply --proposal grant.json --restart
+
+# as the agent identity
+secure-exec db query --connection lab-pg --file query.sql
+secure-exec db change prepare --connection lab-pg --file change.json         # prepared, NOT executed
+
+# as the administrative identity, in a separate session
+secure-exec-admin db-operations list --state pending
+secure-exec-admin db-operations approve <operation-id>                        # executes the change
+```
+(`tls-mode disable` is only accepted for loopback hosts.)
+
+## Known limitations
+
+- **R1**: agent identities with administrative privileges defeat the model (see above).
+- Prerelease; no external security audit; artifacts unsigned.
+- `ws`: tested on Linux amd64 only; `install.ps1`, the Windows console and Windows paths in volume mounts are untested; binaries are unsigned (Windows SmartScreen will warn).
+- System install: linux/amd64 only. The clean-install acceptance on a second Linux machine (VM with real systemd) is **still pending**; see [docs/distribucion/VM-VALIDATION.md](docs/distribucion/VM-VALIDATION.md).
+- Oracle is read-only. PostgreSQL has no DDL. Brevo writes are limited to templates.
+- Most operational documentation and CLI messages are in Spanish; English translations are welcome contributions.
+- The Go module path is a placeholder (`example.com/secure-executor`); the project is distributed as release binaries, not as an importable library.
+
+## Building and testing
+
+```
+go build -o ~/.local/bin/ws ./cmd/ws && ws build all       # ws and its images from a clone
+install/release-ws.sh 0.4.0-rc5 [--push]               # ws release: binaries for 6 OS/arch, images, SHA256SUMS
+install/dist.sh 0.3.0-rc3 dist001-out                 # reproducible release package (needs the Go toolchain named in go.mod)
+go vet ./... && go test -mod=vendor -count=1 ./...
+test/dist001/run-local.sh dist001-out/*.tar.gz        # installer tests on a throwaway root (no privileges, no real systemd)
+```
+Dependencies are vendored. `test/dist001/lab-systemd.sh` is the acceptance lab for a clean VM.
+
+## Contributing
+
+Pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md). Questions: [SUPPORT.md](SUPPORT.md).
+
+## Security policy
+
+Do **not** open public issues for vulnerabilities. See [SECURITY.md](SECURITY.md).
+
+## License
+
+Apache License 2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Compliance review: [docs/opensource/LICENSE-AUDIT.md](docs/opensource/LICENSE-AUDIT.md).
+
+Secure Executor is an independent project, not affiliated with or endorsed by Anthropic, Brevo, Oracle or the PostgreSQL project; those names are used only to describe what it connects to.

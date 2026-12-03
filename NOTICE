@@ -1,0 +1,15 @@
+Secure Executor
+Copyright 2026 The Secure Executor contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes software developed by third parties, redistributed under
+their own licenses (full texts in vendor/ and, in release packages, licenses/):
+
+  github.com/jackc/pgx/v5            MIT
+  github.com/jackc/pgpassfile        MIT
+  github.com/jackc/pgservicefile     MIT
+  github.com/sijms/go-ora/v3         MIT (includes a copy of the Go MD4 package, BSD-3-Clause, Copyright 2009 The Go Authors)
+  golang.org/x/text                  BSD-3-Clause, with the Go patent grant (PATENTS)
+
+See THIRD_PARTY_NOTICES.md.

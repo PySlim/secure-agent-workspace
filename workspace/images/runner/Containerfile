@@ -1,0 +1,20 @@
+# Contenedor DESECHABLE para el plan y el apply de los cambios de Terraform (M5, nivel 2). Lo lanza «ws tf apply ID» en el host
+# del operador, uno nuevo por fase, con solo las credenciales temporales de esa fase. OpenTofu (MPL-2.0) con un ESPEJO de
+# proveedores: solo se pueden instalar los proveedores de providers.tf (sin descargas en el plan ni en el apply).
+FROM docker.io/library/archlinux:base
+RUN printf 'Server = %s/$repo/os/$arch\n' \
+        https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com \
+        https://losangeles.mirror.pkgbuild.com https://mirror.csclub.uwaterloo.ca/archlinux \
+      > /etc/pacman.d/mirrorlist \
+ && pacman -Syu --noconfirm --needed --disable-download-timeout opentofu ca-certificates \
+ && pacman -Scc --noconfirm && rm -rf /var/cache/pacman/pkg/* \
+ && tofu version
+COPY providers.tf /opt/tofu/providers/providers.tf
+RUN cd /opt/tofu/providers && tofu providers mirror -platform=linux_amd64 /opt/tofu/mirror && rm -rf .terraform* \
+ && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
+ && useradd --uid 1000 --user-group --no-create-home --home-dir /tmp --shell /usr/bin/nologin runner
+COPY --chmod=0644 tofurc /etc/tofurc
+COPY --chmod=0755 tf-run.sh /usr/local/bin/tf-run
+ENV TF_CLI_CONFIG_FILE=/etc/tofurc TF_IN_AUTOMATION=1 TF_INPUT=0 CHECKPOINT_DISABLE=1 HOME=/tmp TF_DATA_DIR=/tmp/tfdata
+USER runner
+ENTRYPOINT ["/usr/local/bin/tf-run"]

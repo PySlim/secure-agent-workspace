@@ -1,0 +1,12 @@
+# Playwright browser server for a project's workspace (recipe: README.md next to this file).
+# The tests keep running in the workspace; the browsers run here, in the official Playwright image, so screenshots
+# match those taken in that image (local Chromium renders fonts differently). Services have no internet, so the
+# playwright package is installed at build time.
+#
+# Both versions must equal the project's @playwright/test (package-lock.json). Copy this file into the repository,
+# commit it and build it on the host:
+#   ws image build PROJECT REPO_DIR --file e2e/pw-server.Containerfile --tag pw-server:1.64.1
+FROM mcr.microsoft.com/playwright:v1.64.1-noble
+RUN npm install -g playwright@1.64.1 && npm cache clean --force
+EXPOSE 3000
+CMD ["playwright", "run-server", "--port", "3000", "--host", "0.0.0.0"]

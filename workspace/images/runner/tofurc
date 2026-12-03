@@ -1,0 +1,7 @@
+# Solo el espejo local: ningún proveedor se descarga durante el plan o el apply.
+provider_installation {
+  filesystem_mirror {
+    path = "/opt/tofu/mirror"
+  }
+}
+

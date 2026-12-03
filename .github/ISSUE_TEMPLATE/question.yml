@@ -1,0 +1,8 @@
+name: Question
+description: Ask about installation or usage
+labels: [question]
+body:
+  - type: textarea
+    id: q
+    attributes: {label: Your question, description: "Search the README and docs first. No credentials or customer data."}
+    validations: {required: true}

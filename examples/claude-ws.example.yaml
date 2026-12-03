@@ -1,0 +1,63 @@
+# .claude-ws.yaml — manifest of a project (copy it to the root of the project's main repository).
+# No secrets here: passwords and access keys are typed at the terminal and stored only in the executor.
+# Put this file under CODEOWNERS and protect the default branch: ws reads it from there, never from the agent's copy.
+#
+#   Steps to start a project: «ws help» (end of the output). In short: ws manifest init → edit → ws project add
+#   --file .claude-ws.yaml (asks for the project's GitHub token and clones the repos) → ws claude acme → commit
+#   this file through a pull request.
+#
+# Minimal start (repositories only, connections later):
+#   version: 1
+#   project: acme
+#   repos: [acme-org/acme-backend]
+#   connections: {}
+version: 1
+project: acme                     # lowercase letters, digits and dashes (2-32 chars)
+# GitHub: only the repository list goes here. The rest is personal and stays out of the repo:
+#   token          asked by «ws project add»; «ws secret github acme» replaces it (fine-grained, only these repos)
+#   commit author  WS_GIT_NAME / WS_GIT_EMAIL in ~/.config/claude-ws/config (asked by «ws init»)
+#   egress         github.com and githubusercontent.com are allowed by default
+repos:                            # cloned inside the workspace: owner/repo or an https URL
+  - acme-org/acme-backend
+  - acme-org/acme-frontend
+connections:
+  # PostgreSQL (default engine). Aliases are the names the agent uses: «secure-exec db test --connection acme-qa».
+  acme-qa:
+    env: qa                       # dev | qa | staging (prod is not supported yet: planned as a separate workspace)
+    url: postgres://acme_readonly@acme.abc123.us-east-1.rds.amazonaws.com:5432/acme
+    write_user: acme_readwrite    # needed for write, write-auto and migrations
+    agent: write-auto             # read | write (each change waits for approval) | write-auto (executes at once)
+    migrations: approve           # none (default) | approve (DDL waits for «ws approve») | auto
+    schemas: [public, reporting]  # optional: schemas the agent may see (default: [public])
+    # tls: verify-full            # default; "disable" only for a loopback host in env dev
+    # ca: auto                    # default: Amazon RDS bundle for *.rds.amazonaws.com, else the system roots
+  acme-reporting-qa:              # read-only: no write_user needed
+    env: qa
+    url: postgres://acme_readonly@reporting.example.internal:5432/reporting
+    agent: read
+  # AWS: the executor runs AWS CLI calls with an assumed IAM role. The developer's executor access key is not here:
+  # its id comes from WS_AWS_ACCESS_KEY_ID (~/.config/claude-ws/config) and its secret is typed at the terminal.
+  acme-aws-qa:
+    engine: aws
+    env: qa
+    account_id: "123456789012"    # quoted: 12 digits
+    region: us-east-1
+    read_role: arn:aws:iam::123456789012:role/ws-acme-qa-read
+    write_role: arn:aws:iam::123456789012:role/ws-acme-qa-write     # optional; goes with allowed_writes
+    allowed_writes: [ecs update-service, ssm send-command]          # or ["*"]: the write role's policy is the limit
+    agent: write                  # read | write (each call waits for approval) | write-auto
+    deploy_role: arn:aws:iam::123456789012:role/ws-acme-qa-deploy   # optional: Terraform applies
+    terraform: approve            # none (default) | approve: the agent prepares, «ws tf apply ID» plans and applies
+# Services: throwaway containers for the project's tests (a database, a cache, a queue, a mock server), started by ws
+# next to the workspace, like the «services:» of a CI job. The agent reaches each one by its name (db:5432); it never
+# gets Docker. They have no internet, no host folders and no credentials; their data goes when they are recreated.
+# Use test values only: this file is in the repository. «ws project add» shows them and asks before running them.
+services:
+  db:
+    image: postgres:16              # short names are Docker Hub images (docker.io/library/postgres:16)
+    env: {POSTGRES_PASSWORD: test, POSTGRES_DB: acme}
+    # command: [postgres, -c, fsync=off]   # optional: replaces the image's command
+    # memory: 1g                    # optional (default 1g)
+  cache:
+    image: redis:7
+allowed_domains: []               # extra egress domains for this project's workspace (each allows its subdomains)

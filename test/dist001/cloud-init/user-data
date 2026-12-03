@@ -1,0 +1,9 @@
+#cloud-config
+# VM Ubuntu 24.04 limpia para la aceptación de DIST-001 (sin Docker, sin usuarios del proyecto). Copie el tarball y la referencia al arrancar.
+package_update: true
+packages: [postgresql, curl, util-linux, sudo]
+write_files:
+  - path: /root/DIST001-LEEME.txt
+    content: |
+      Copie secure-executor-<VERSION>-linux-amd64.tar.gz a /root y ejecute (como root):
+        bash lab-systemd.sh /root/secure-executor-<VERSION>-linux-amd64.tar.gz <SHA-256 de secure-executor-ctl de la referencia>

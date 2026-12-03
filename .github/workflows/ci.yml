@@ -1,0 +1,70 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: gofmt, vet, test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: gofmt
+        run: test -z "$(gofmt -l cmd internal test)"
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test -mod=vendor -count=1 ./...
+  race:
+    name: go test -race
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: go test -race (daemon, connectors, policy, CLIs, administrator)
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -mod=vendor -count=1 ./internal/... ./cmd/...
+  package:
+    name: package, installer tests, reproducibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build the package twice
+        run: |
+          install/dist.sh 0.3.0-rc3 "$RUNNER_TEMP/a"
+          install/dist.sh 0.3.0-rc3 "$RUNNER_TEMP/b"
+      - name: Reproducibility (byte-identical tarballs)
+        run: cmp "$RUNNER_TEMP"/a/*.tar.gz "$RUNNER_TEMP"/b/*.tar.gz
+      - name: Integrity of the artifacts
+        run: |
+          cd "$RUNNER_TEMP/a" && sha256sum -c ./*.tar.gz.sha256
+          mkdir x && tar -xzf ./*.tar.gz -C x && cd x/*/ && sha256sum -c --quiet SHA256SUMS
+      - name: Installer tests (throwaway root, unprivileged)
+        run: test/dist001/run-local.sh "$RUNNER_TEMP"/a/*.tar.gz

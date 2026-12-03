@@ -1,0 +1,70 @@
+# EXAMPLE ONLY — NOT ACTIVE. Copy to .github/workflows/release.yml only after the Product Owner approves (see SIGNING-PROPOSAL.md).
+name: Release
+on:
+  push:
+    tags: ["v0.3.0-rc*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    environment: release            # protected environment with a required reviewer
+    permissions:
+      contents: write               # create the pre-release
+      id-token: write               # OIDC token for keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.5
+      - name: Version from tag
+        id: v
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0\.3\.0-rc[0-9]+)$ ]] || { echo "unexpected tag"; exit 1; }
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+      - name: Secret scan
+        run: tools/secret-scan.sh
+      - name: Build with the existing packager
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          install/dist.sh "$VERSION" "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP/out" && sha256sum -c ./*.tar.gz.sha256
+      - name: Reference file
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          {
+            echo "Secure Executor $VERSION (PRERELEASE) - ref $GITHUB_REF_NAME - commit $GITHUB_SHA"
+            cat ./*.tar.gz.sha256
+            tar -xzOf ./*.tar.gz --wildcards '*/MANIFEST.txt' | grep 'linux-amd64/'
+          } > REFERENCE.txt
+      - name: Sign (keyless) and verify
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/out"
+          for f in ./*.tar.gz REFERENCE.txt; do
+            cosign sign-blob --yes --bundle "$f.sigstore.json" "$f"
+            cosign verify-blob --bundle "$f.sigstore.json" \
+              --certificate-identity "https://github.com/$REPO/.github/workflows/release.yml@refs/tags/$GITHUB_REF_NAME" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$f"
+          done
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          gh release create "$GITHUB_REF_NAME" --prerelease --verify-tag --title "$GITHUB_REF_NAME (prerelease)" \
+            --notes "Prerelease. Not independently audited. Verify with cosign (see docs/opensource/SIGNING-PROPOSAL.md) and the SHA-256 in REFERENCE.txt." \
+            ./*.tar.gz ./*.tar.gz.sha256 ./*.tar.gz.sigstore.json REFERENCE.txt REFERENCE.txt.sigstore.json

@@ -1,0 +1,24 @@
+# Dominios a los que el espacio de trabajo puede salir (a través del proxy «egress»).
+# Cada línea permite el dominio y TODOS sus subdominios. Por dev: WS_EXTRA_DOMAINS en la configuración.
+# Las bases de datos NO van aquí: el único camino hacia ellas es secure-exec.
+
+# Claude Code
+anthropic.com
+claude.ai
+claude.com
+sentry.io
+
+# GitHub (web, API, git por HTTPS, descargas)
+github.com
+githubusercontent.com
+
+# npm
+registry.npmjs.org
+
+# Go (GOTOOLCHAIN=local: no descarga toolchains)
+proxy.golang.org
+sum.golang.org
+
+# Python
+pypi.org
+files.pythonhosted.org

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "identities": [
+    { "name": "claude-agent", "uid": 1500, "role": "agent" },
+    { "name": "operador", "uid": 0, "role": "approver" }
+  ],
+  "grants": [
+    { "identity": "claude-agent", "account": "principal", "operations": ["templates.list", "templates.get", "templates.create", "templates.update"] },
+    { "identity": "claude-agent", "account": "tienda-b",  "operations": ["templates.list", "templates.get"] },
+    { "identity": "operador",     "account": "principal", "operations": ["operations.approve"] }
+  ],
+  "limits": {
+    "pending_ttl_seconds": 900,
+    "max_pending_per_identity": 10,
+    "max_pending_total": 100,
+    "prepare_per_minute": 10,
+    "retention_hours": 168
+  }
+}

@@ -1,0 +1,217 @@
+### sin argumentos
+> secure-exec 
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### version
+> secure-exec version
+< exit=0
+< stdout: "secure-exec 0.2.0-dev\n"
+< stderr: ""
+
+### health
+> secure-exec health
+< exit=0
+< stdout: "{\"service\":\"secure-executor\",\"status\":\"ok\"}\n\n"
+< stderr: ""
+
+### ayuda
+> secure-exec --help
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### comando desconocido
+> secure-exec foo
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### cuentas
+> secure-exec brevo accounts list
+< exit=0
+< stdout: "4 cuentas autorizadas (use --account ALIAS)\ntienda-a  acct-a  available  Tienda A\ntienda-b  acct-b  available  \ntienda-c  acct-c  deshabilitada  \ntienda-d  acct-d  credential_missing  \n"
+< stderr: ""
+
+### cuentas json
+> secure-exec brevo accounts list --json
+< exit=0
+< stdout: "{\"accounts\":[{\"id\":\"acct-a\",\"alias\":\"tienda-a\",\"name\":\"Tienda A\",\"enabled\":true,\"status\":\"available\"},{\"id\":\"acct-b\",\"alias\":\"tienda-b\",\"enabled\":true,\"status\":\"available\"},{\"id\":\"acct-c\",\"alias\":\"tienda-c\",\"enabled\":false,\"status\":\"disabled\"},{\"id\":\"acct-d\",\"alias\":\"tienda-d\",\"enabled\":true,\"status\":\"credential_missing\"}],\"count\":4}\n\n"
+< stderr: ""
+
+### lista
+> secure-exec brevo templates list --account tienda-a
+< exit=0
+< stdout: "cuenta=tienda-a plantillas=2\n1  inactiva  Plantilla A1 · Asunto A1\n2  ACTIVA  Plantilla A2 activa · Asunto A2\n"
+< stderr: ""
+
+### lista json
+> secure-exec brevo templates list --account tienda-a --json
+< exit=0
+< stdout: "{\"count\":2,\"returned\":2,\"templates\":[{\"id\":1,\"name\":\"Plantilla A1\",\"subject\":\"Asunto A1\",\"isActive\":false},{\"id\":2,\"name\":\"Plantilla A2 activa\",\"subject\":\"Asunto A2\",\"isActive\":true}]}\n\n"
+< stderr: ""
+
+### lista sin cuenta
+> secure-exec brevo templates list
+< exit=2
+< stdout: ""
+< stderr: "Error: falta --account ALIAS (consulte las cuentas con: secure-exec brevo accounts list)\nUso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### lista cuenta sin permiso
+> secure-exec brevo templates list --account nadie
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 403 not_authorized: la identidad no tiene permiso para esta cuenta y operación\nPista: cuenta u operación no concedida a esta identidad (no se distingue de una cuenta inexistente); consulte «brevo accounts list»\n"
+
+### lista cuenta deshabilitada
+> secure-exec brevo templates list --account tienda-c
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 403 account_disabled: cuenta deshabilitada\nPista: la cuenta está deshabilitada\n"
+
+### lista cuenta sin credencial
+> secure-exec brevo templates list --account tienda-d
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 503 credential_missing: la cuenta no tiene credencial disponible\nPista: la cuenta no tiene credencial disponible en el servidor; avise a un operador\n"
+
+### get
+> secure-exec brevo templates get 1 --account tienda-a --output <TMP>/a1.html
+< exit=0
+< stdout: "Plantilla 1 exportada a <TMP>/a1.html (83 bytes, sha256 a8f41b0138fb…; metadatos: <TMP>/a1.html.meta.json)\n"
+< stderr: ""
+
+### archivo a1.html: "<!DOCTYPE html>\r\n<body>{{ params.n }} {% if a %}b{% endif %} ñ 日本 €</body>\n\n"
+
+### archivo a1.html.meta.json: "{\n  \"account\": \"tienda-a\",\n  \"id\": 1,\n  \"name\": \"Plantilla A1\",\n  \"sha256\": \"a8f41b0138fb6075d2a92569d965129691b311a9c4e7683a1aa27cdc6ee89e69\",\n  \"subject\": \"Asunto A1\"\n}\n"
+
+### get sin --output
+> secure-exec brevo templates get 1 --account tienda-a
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### get inexistente
+> secure-exec brevo templates get 99 --account tienda-a --output <TMP>/x.html
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 502: No se pudo consultar la plantilla\n"
+
+### archivo x.html (no debe existir): open <TMP>/x.html: no such file or directory
+
+### get id inválido
+> secure-exec brevo templates get abc --account tienda-a --output <TMP>/y.html
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### legacy lista
+> secure-exec brevo templates list --legacy
+< exit=2
+< stdout: ""
+< stderr: "flag provided but not defined: -legacy\nUsage of list:\n  -account string\n    \talias de la cuenta\n"
+
+### create
+> secure-exec brevo templates create --account tienda-a --file <TMP>/nuevo.html --name Nueva --subject S --sender-email a@b.test --sender-name Rem
+< exit=0
+< stdout: "PENDIENTE op=OP#1 cuenta=tienda-a tipo=create hash=9c4c68c476d4 html=44B expira=<TS>\n"
+< stderr: "\nOperación OP#1 PENDIENTE (hash 9c4c68c476d4…, expira <TS>).\nNO se ha escrito nada en Brevo. Un operador debe revisarla y aprobarla:\n  sudo secure-exec-admin operations show OP#1\n  sudo secure-exec-admin operations approve OP#1\n"
+
+### create sin remitente
+> secure-exec brevo templates create --account tienda-a --file <TMP>/nuevo.html --name Nueva --subject S
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### create con --confirm (obsoleto)
+> secure-exec brevo templates create --account tienda-a --file <TMP>/nuevo.html --name N --subject S --sender-email a@b.test --confirm
+< exit=0
+< stdout: "PENDIENTE op=OP#2 cuenta=tienda-a tipo=create hash=bc6ddfed9c0e html=44B expira=<TS>\n"
+< stderr: "Aviso: --confirm está obsoleto y se ignora; la escritura SIEMPRE requiere la aprobación de un operador.\n\nOperación OP#2 PENDIENTE (hash bc6ddfed9c0e…, expira <TS>).\nNO se ha escrito nada en Brevo. Un operador debe revisarla y aprobarla:\n  sudo secure-exec-admin operations show OP#2\n  sudo secure-exec-admin operations approve OP#2\n"
+
+### update
+> secure-exec brevo templates update 1 --account tienda-a --file <TMP>/nuevo.html --backup-dir <TMP>/bk
+< exit=0
+< stdout: "Respaldo: <TMP>/bk/brevo-1-<TS>.html\nPENDIENTE op=OP#3 cuenta=tienda-a tipo=update plantilla=1 hash=33c95e732446 html=44B expira=<TS>\n"
+< stderr: "\nOperación OP#3 PENDIENTE (hash 33c95e732446…, expira <TS>).\nNO se ha escrito nada en Brevo. Un operador debe revisarla y aprobarla:\n  sudo secure-exec-admin operations show OP#3\n  sudo secure-exec-admin operations approve OP#3\n"
+
+### update sin backup-dir
+> secure-exec brevo templates update 1 --account tienda-a --file <TMP>/nuevo.html
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### update de plantilla activa
+> secure-exec brevo templates update 2 --account tienda-a --file <TMP>/nuevo.html --backup-dir <TMP>/bk
+< exit=1
+< stdout: ""
+< stderr: "Error: plantilla ACTIVA: actualización bloqueada\n"
+
+### update en cuenta sin permiso de escritura
+> secure-exec brevo templates update 1 --account tienda-b --file <TMP>/nuevo.html --backup-dir <TMP>/bk
+< exit=1
+< stdout: ""
+< stderr: "Error: respaldo <TMP>/bk/brevo-1-<TS>.html; servidor HTTP 403: not_authorized: la identidad no tiene permiso para esta cuenta y operación\n"
+
+### archivo respaldo: "<!DOCTYPE html>\r\n<body>{{ params.n }} {% if a %}b{% endif %} ñ 日本 €</body>\n\n"
+
+### archivo respaldo: "<html>b1</html>"
+
+### operaciones
+> secure-exec brevo operations list
+< exit=0
+< stdout: "3 operaciones propias\nop=OP#3 estado=pending cuenta=tienda-a tipo=update plantilla=1 hash=33c95e732446 expira=<TS>\nop=OP#2 estado=pending cuenta=tienda-a tipo=create hash=bc6ddfed9c0e expira=<TS>\nop=OP#1 estado=pending cuenta=tienda-a tipo=create hash=9c4c68c476d4 expira=<TS>\n"
+< stderr: ""
+
+### operaciones json
+> secure-exec brevo operations list --json
+< exit=0
+< stdout: "{\"count\":3,\"operations\":[{\"account\":\"tienda-a\",\"createdAt\":\"<TS>\",\"expiresAt\":\"<TS>\",\"htmlBytes\":44,\"htmlSHA256\":\"dcd5583355ef1e5715c6fb8d3d47ffc76e33f20df7a6d017efa090393ee18337\",\"kind\":\"update\",\"opId\":\"OP#3\",\"payloadSHA256\":\"33c95e732446bfe6e877e1add7f0568335e5b7adc23d9eb32599b5789f2ec115\",\"state\":\"pending\",\"templateId\":1},{\"account\":\"tienda-a\",\"createdAt\":\"<TS>\",\"expiresAt\":\"<TS>\",\"htmlBytes\":44,\"htmlSHA256\":\"dcd5583355ef1e5715c6fb8d3d47ffc76e33f20df7a6d017efa090393ee18337\",\"kind\":\"create\",\"opId\":\"OP#2\",\"payloadSHA256\":\"bc6ddfed9c0ee6fc3d37775d7848ee06fafa9dbaf9989f40837245637950dc00\",\"state\":\"pending\",\"templateId\":0},{\"account\":\"tienda-a\",\"createdAt\":\"<TS>\",\"expiresAt\":\"<TS>\",\"htmlBytes\":44,\"htmlSHA256\":\"dcd5583355ef1e5715c6fb8d3d47ffc76e33f20df7a6d017efa090393ee18337\",\"kind\":\"create\",\"opId\":\"OP#1\",\"payloadSHA256\":\"9c4c68c476d47a794c33c57189189801242adc96a469d765a3f5acbb8ebfeed5\",\"state\":\"pending\",\"templateId\":0}]}\n\n"
+< stderr: ""
+
+### estado
+> secure-exec brevo operations status OP#4
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 404 not_found: operación inexistente\n"
+
+### estado id inválido
+> secure-exec brevo operations status zz
+< exit=2
+< stdout: ""
+< stderr: "Error: se requiere un ID de operación válido (32 caracteres hexadecimales)\nUso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### cancelar
+> secure-exec brevo operations cancel OP#4
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 404 not_found: operación inexistente\n"
+
+### cancelar otra vez
+> secure-exec brevo operations cancel OP#4
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 404 not_found: operación inexistente\n"
+
+### approve no existe en la CLI del agente
+> secure-exec brevo operations approve OP#5
+< exit=2
+< stdout: ""
+< stderr: "Uso: secure-exec (CLI del agente, plantillas Brevo multicuenta). Salida compacta; --json = JSON del servidor.\n\nCONSULTAS (solo lectura)\n  secure-exec brevo accounts list\n  secure-exec brevo templates list --account ALIAS\n  secure-exec brevo templates get ID --account ALIAS --output ARCHIVO.html\n\nPREPARAR ESCRITURAS (no escriben nada: dejan una operación PENDIENTE)\n  secure-exec brevo templates create --account ALIAS --file ARCHIVO.html --name NOMBRE --subject ASUNTO --sender-email CORREO [--sender-name NOMBRE]\n  secure-exec brevo templates update ID --account ALIAS --file ARCHIVO.html --backup-dir DIRECTORIO\n\nOPERACIONES PROPIAS\n  secure-exec brevo operations list\n  secure-exec brevo operations status ID\n  secure-exec brevo operations cancel ID\n\nOTROS: secure-exec health | secure-exec version\n\nLa cuenta se elige SIEMPRE con --account (no hay cuenta predeterminada). El servidor solo permite las\ncuentas y operaciones concedidas a su identidad (SO_PEERCRED). La aprobación y la conciliación de\nresultados indeterminados las hace un OPERADOR por otro canal (secure-exec-admin); esta CLI no puede.\n"
+
+### operación inexistente
+> secure-exec brevo operations status OP#6
+< exit=1
+< stdout: ""
+< stderr: "Error: servidor HTTP 404 not_found: operación inexistente\n"
+
+### llamadas salientes a Brevo (A)
+GET /v3/smtp/templates?limit=50&offset=0 body=
+GET /v3/smtp/templates?limit=50&offset=0 body=
+GET /v3/smtp/templates/1? body=
+GET /v3/smtp/templates/99? body=
+GET /v3/smtp/templates/1? body=
+GET /v3/smtp/templates/1? body=
+GET /v3/smtp/templates/2? body=
+### llamadas a Brevo (B): 1 · escrituras en A: 0

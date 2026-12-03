@@ -1,0 +1,26 @@
+name: Bug report
+description: Something does not work as documented (not for vulnerabilities)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Do **not** report vulnerabilities here (see SECURITY.md). Never paste credentials, tokens or customer data."
+  - type: input
+    id: version
+    attributes: {label: Version, description: "Output of `secure-executor-ctl version` and `secure-exec version`"}
+    validations: {required: true}
+  - type: input
+    id: platform
+    attributes: {label: "Distribution and systemd version", placeholder: "Ubuntu 24.04, systemd 255"}
+    validations: {required: true}
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: "Expected vs actual behaviour"}
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes: {label: Steps to reproduce, description: "Use a throwaway database and fake credentials"}
+    validations: {required: true}
+  - type: textarea
+    id: logs
+    attributes: {label: Relevant output (redacted), render: text}

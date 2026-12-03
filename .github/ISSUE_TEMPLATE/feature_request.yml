@@ -1,0 +1,19 @@
+name: Feature request
+description: Propose an improvement (maintainer agreement is needed before implementation)
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "Out of the current scope: new connectors, GUI/web panel, auto-update, telemetry, DDL, other platforms. These are backlog items."
+  - type: textarea
+    id: problem
+    attributes: {label: Problem to solve}
+    validations: {required: true}
+  - type: textarea
+    id: proposal
+    attributes: {label: Proposed solution and alternatives}
+    validations: {required: true}
+  - type: textarea
+    id: security
+    attributes: {label: Security considerations, description: "Does it add privileges, attack surface or weaken a control?"}
+    validations: {required: true}

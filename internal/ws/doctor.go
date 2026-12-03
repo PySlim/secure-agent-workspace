@@ -1,0 +1,269 @@
+package ws
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+)
+
+// Level is the outcome of one doctor check.
+type Level int
+
+const (
+	OK   Level = iota
+	Warn       // works, but something is missing or not recommended
+	Fail       // ws will not work until it is fixed
+)
+
+// Check is one line of «ws doctor».
+type Check struct {
+	Name   string
+	Level  Level
+	Detail string
+	Fix    string // what to run or change; empty when Level is OK
+}
+
+// Host is what the doctor needs from the machine; tests use a fake.
+type Host struct {
+	GOOS     string
+	GOARCH   string
+	LookPath func(string) (string, error)
+	RT       Runtime // podman
+	// ConfigPath is the launcher configuration (may not exist yet).
+	ConfigPath string
+}
+
+// SubIDRange is the size of the subordinate id range every container maps (--uidmap 0:1:65536).
+const SubIDRange = 65536
+
+// MinFreeBytes: below this, building the images is likely to fail.
+const MinFreeBytes = 10 << 30
+
+// MinPodmanMajor is the oldest podman major version ws is tested with.
+const MinPodmanMajor = 4
+
+// podmanInfo is the part of «podman info --format json» the doctor reads.
+type podmanInfo struct {
+	Host struct {
+		Security struct {
+			Rootless bool `json:"rootless"`
+		} `json:"security"`
+		OCIRuntime struct {
+			Name string `json:"name"`
+		} `json:"ociRuntime"`
+		CgroupVersion string `json:"cgroupVersion"`
+		IDMappings    struct {
+			UIDMap []idMap `json:"uidmap"`
+			GIDMap []idMap `json:"gidmap"`
+		} `json:"idMappings"`
+	} `json:"host"`
+	Store struct {
+		GraphRoot          string `json:"graphRoot"`
+		GraphRootAllocated uint64 `json:"graphRootAllocated"`
+		GraphRootUsed      uint64 `json:"graphRootUsed"`
+	} `json:"store"`
+	Version struct {
+		Version string `json:"Version"`
+	} `json:"version"`
+}
+
+type idMap struct {
+	ContainerID int `json:"container_id"`
+	HostID      int `json:"host_id"`
+	Size        int `json:"size"`
+}
+
+// mappedIDs is how many ids the user namespace has beyond id 0 (the user itself).
+func mappedIDs(m []idMap) int {
+	n := 0
+	for _, e := range m {
+		if e.ContainerID > 0 {
+			n += e.Size
+		} else if e.Size > 1 {
+			n += e.Size - 1
+		}
+	}
+	return n
+}
+
+func (h Host) machine() bool { return h.GOOS == "darwin" || h.GOOS == "windows" }
+
+func (h Host) installHint() string {
+	switch h.GOOS {
+	case "darwin":
+		return "install Podman: brew install podman (or the installer from podman.io)"
+	case "windows":
+		return "install Podman: winget install RedHat.Podman (or the installer from podman.io)"
+	}
+	return "install podman with your distribution's package manager (e.g. sudo pacman -S podman, sudo apt install podman)"
+}
+
+// Doctor runs every check, in order; later checks are skipped when podman is not usable.
+func Doctor(h Host) []Check {
+	var cs []Check
+	add := func(c Check) { cs = append(cs, c) }
+
+	if _, err := h.LookPath("podman"); err != nil {
+		add(Check{Name: "podman", Level: Fail, Detail: "not found in PATH", Fix: h.installHint()})
+		return append(cs, toolChecks(h)...)
+	}
+	if h.machine() {
+		c, ok := machineCheck(h)
+		add(c)
+		if !ok {
+			return append(cs, toolChecks(h)...)
+		}
+	}
+	out, err := h.RT.Output("info", "--format", "json")
+	var info podmanInfo
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &info)
+	}
+	if err != nil {
+		add(Check{Name: "podman", Level: Fail, Detail: "«podman info» failed: " + err.Error(),
+			Fix: "run «podman info» to see the error; on Linux, «podman system migrate» often fixes a stale setup"})
+		return append(cs, toolChecks(h)...)
+	}
+	add(versionCheck(info.Version.Version))
+	add(rootlessCheck(h, info))
+	add(subIDCheck(h, info))
+	if info.Host.CgroupVersion != "" && info.Host.CgroupVersion != "v2" {
+		add(Check{Name: "cgroups", Level: Warn, Detail: "cgroups " + info.Host.CgroupVersion + ": memory and process limits are not applied without root",
+			Fix: "boot with cgroups v2 (systemd.unified_cgroup_hierarchy=1); most current distributions already do"})
+	} else {
+		add(Check{Name: "cgroups", Level: OK, Detail: "v2"})
+	}
+	if rt := info.Host.OCIRuntime.Name; rt != "" && rt != "crun" {
+		add(Check{Name: "oci runtime", Level: Warn, Detail: rt + " (ws is tested with crun)", Fix: "install crun; podman picks it by default"})
+	} else if rt != "" {
+		add(Check{Name: "oci runtime", Level: OK, Detail: rt})
+	}
+	add(diskCheck(info))
+	if h.GOARCH == "arm64" {
+		fix := "expect it to be slower; on Linux, install qemu-user-static (binfmt) so podman can run amd64 images"
+		if h.machine() {
+			fix = "expect it to be slower (the podman machine runs amd64 images through emulation)"
+		}
+		add(Check{Name: "architecture", Level: Warn, Detail: "arm64: the images are amd64 only and run emulated", Fix: fix})
+	}
+	cs = append(cs, toolChecks(h)...)
+	add(configCheck(h))
+	return cs
+}
+
+func machineCheck(h Host) (Check, bool) {
+	out, err := h.RT.Output("machine", "inspect")
+	var ms []struct {
+		Name  string `json:"Name"`
+		State string `json:"State"`
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &ms)
+	}
+	if err != nil || len(ms) == 0 {
+		return Check{Name: "podman machine", Level: Fail, Detail: "no podman machine",
+			Fix: "podman machine init && podman machine start"}, false
+	}
+	m := ms[0]
+	if m.State != "running" {
+		return Check{Name: "podman machine", Level: Fail, Detail: m.Name + " is " + m.State, Fix: "podman machine start " + m.Name}, false
+	}
+	return Check{Name: "podman machine", Level: OK, Detail: m.Name + " running"}, true
+}
+
+func versionCheck(v string) Check {
+	major, _ := strconv.Atoi(strings.SplitN(v, ".", 2)[0])
+	if major < MinPodmanMajor {
+		return Check{Name: "podman", Level: Warn, Detail: "version " + v + fmt.Sprintf(" (ws is tested with %d.x or later)", MinPodmanMajor),
+			Fix: "update podman"}
+	}
+	return Check{Name: "podman", Level: OK, Detail: "version " + v}
+}
+
+func rootlessCheck(h Host, info podmanInfo) Check {
+	if info.Host.Security.Rootless {
+		return Check{Name: "rootless", Level: OK, Detail: "podman runs without root"}
+	}
+	fix := "run ws as your own user, not with sudo or as root"
+	if h.machine() {
+		fix = "podman machine stop && podman machine set --rootful=false && podman machine start"
+	}
+	return Check{Name: "rootless", Level: Fail, Detail: "podman runs as root", Fix: fix}
+}
+
+func subIDCheck(h Host, info podmanInfo) Check {
+	u, g := mappedIDs(info.Host.IDMappings.UIDMap), mappedIDs(info.Host.IDMappings.GIDMap)
+	if u >= SubIDRange && g >= SubIDRange {
+		return Check{Name: "subuid/subgid", Level: OK, Detail: fmt.Sprintf("%d uids, %d gids", u, g)}
+	}
+	fix := fmt.Sprintf("sudo usermod --add-subuids 100000-%d --add-subgids 100000-%d \"$USER\" && podman system migrate",
+		100000+SubIDRange-1, 100000+SubIDRange-1)
+	if h.machine() {
+		fix = "recreate the podman machine (podman machine rm && podman machine init): its user has a default range"
+	}
+	return Check{Name: "subuid/subgid", Level: Fail,
+		Detail: fmt.Sprintf("%d uids and %d gids mapped; ws needs %d of each (/etc/subuid, /etc/subgid)", u, g, SubIDRange), Fix: fix}
+}
+
+func diskCheck(info podmanInfo) Check {
+	s := info.Store
+	if s.GraphRootAllocated == 0 || s.GraphRootUsed > s.GraphRootAllocated {
+		return Check{Name: "disk", Level: OK, Detail: "free space unknown (" + s.GraphRoot + ")"}
+	}
+	free := s.GraphRootAllocated - s.GraphRootUsed
+	d := fmt.Sprintf("%.1f GiB free in %s", float64(free)/(1<<30), s.GraphRoot)
+	if free < MinFreeBytes {
+		return Check{Name: "disk", Level: Warn, Detail: d, Fix: fmt.Sprintf("free at least %d GiB (podman system prune removes unused images)", MinFreeBytes>>30)}
+	}
+	return Check{Name: "disk", Level: OK, Detail: d}
+}
+
+func toolChecks(h Host) []Check {
+	var cs []Check
+	for _, t := range []struct{ bin, why string }{
+		{"git", "ws manifest init"},
+		{"gh", "ws project add reads the project manifest from GitHub"},
+	} {
+		if p, err := h.LookPath(t.bin); err == nil {
+			cs = append(cs, Check{Name: t.bin, Level: OK, Detail: p})
+		} else {
+			cs = append(cs, Check{Name: t.bin, Level: Warn, Detail: "not found (optional: " + t.why + ")", Fix: "install " + t.bin})
+		}
+	}
+	return cs
+}
+
+func configCheck(h Host) Check {
+	if h.ConfigPath == "" {
+		return Check{Name: "config", Level: Warn, Detail: "no configuration path", Fix: "ws init"}
+	}
+	cfg, err := LoadConfig(h.ConfigPath)
+	switch {
+	case errors.Is(err, ErrNoConfig):
+		return Check{Name: "config", Level: Warn, Detail: "not configured yet (" + h.ConfigPath + ")", Fix: "ws init"}
+	case err != nil:
+		return Check{Name: "config", Level: Fail, Detail: err.Error(), Fix: "fix " + h.ConfigPath + " or run ws init again"}
+	}
+	return Check{Name: "config", Level: OK, Detail: cfg.Name + " (" + h.ConfigPath + ")"}
+}
+
+// RenderDoctor prints the checks and reports whether any failed.
+func RenderDoctor(w io.Writer, cs []Check) (failed bool) {
+	marks := map[Level]string{OK: "ok  ", Warn: "warn", Fail: "FAIL"}
+	for _, c := range cs {
+		fmt.Fprintf(w, "%s  %-15s %s\n", marks[c.Level], c.Name, c.Detail)
+		if c.Fix != "" {
+			fmt.Fprintf(w, "      %-15s → %s\n", "", c.Fix)
+		}
+		failed = failed || c.Level == Fail
+	}
+	if failed {
+		fmt.Fprintln(w, "\nws will not work until the FAIL lines are fixed.")
+	} else {
+		fmt.Fprintln(w, "\nReady.")
+	}
+	return failed
+}
