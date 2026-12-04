@@ -92,6 +92,25 @@ func mappedIDs(m []idMap) int {
 
 func (h Host) machine() bool { return h.GOOS == "darwin" || h.GOOS == "windows" }
 
+// toolHint says how to install git or gh on this system.
+func (h Host) toolHint(bin string) string {
+	switch h.GOOS {
+	case "darwin":
+		return "brew install " + bin
+	case "windows":
+		if bin == "gh" {
+			return "winget install GitHub.cli"
+		}
+		return "winget install Git.Git"
+	}
+	pacman := bin
+	if bin == "gh" {
+		pacman = "github-cli" // Arch names the package after the project
+	}
+	return "install " + bin + " with your distribution's package manager (e.g. sudo apt install " + bin +
+		", sudo dnf install " + bin + ", sudo pacman -S " + pacman + ")"
+}
+
 func (h Host) installHint() string {
 	switch h.GOOS {
 	case "darwin":
@@ -231,7 +250,7 @@ func toolChecks(h Host) []Check {
 		if p, err := h.LookPath(t.bin); err == nil {
 			cs = append(cs, Check{Name: t.bin, Level: OK, Detail: p})
 		} else {
-			cs = append(cs, Check{Name: t.bin, Level: Warn, Detail: "not found (optional: " + t.why + ")", Fix: "install " + t.bin})
+			cs = append(cs, Check{Name: t.bin, Level: Warn, Detail: "not found (optional: " + t.why + ")", Fix: h.toolHint(t.bin)})
 		}
 	}
 	return cs

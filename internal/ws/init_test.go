@@ -107,3 +107,12 @@ func TestQuoteBashWordRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultMemory(t *testing.T) {
+	const gib = 1 << 30
+	for total, want := range map[int64]string{0: "8g", 3 * gib: "2g", 8 * gib: "4g", 7984263168: "3g", 16 * gib: "8g", 64 * gib: "8g"} {
+		if got := DefaultMemory(total); got != want {
+			t.Errorf("DefaultMemory(%d) = %s, want %s", total, got, want)
+		}
+	}
+}

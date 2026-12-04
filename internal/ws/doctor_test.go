@@ -114,3 +114,17 @@ func TestDoctorOldPodmanFails(t *testing.T) {
 		}
 	}
 }
+
+func TestToolHint(t *testing.T) {
+	for _, c := range []struct{ goos, bin, want string }{
+		{"linux", "gh", "sudo apt install gh, sudo dnf install gh, sudo pacman -S github-cli"},
+		{"linux", "git", "sudo pacman -S git)"},
+		{"darwin", "gh", "brew install gh"},
+		{"windows", "gh", "winget install GitHub.cli"},
+		{"windows", "git", "winget install Git.Git"},
+	} {
+		if got := (Host{GOOS: c.goos}).toolHint(c.bin); !strings.Contains(got, c.want) {
+			t.Errorf("%s %s: %q, want it to contain %q", c.goos, c.bin, got, c.want)
+		}
+	}
+}

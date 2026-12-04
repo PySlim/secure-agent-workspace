@@ -19,6 +19,7 @@ type Status struct {
 	Connections []ConnStatus
 	ConnErr     string // why connections could not be read, if so
 	Pending     int    // pending database operations awaiting approval; -1 if unknown
+	NoApprovals bool   // the executor has no approval channel: no agent can prepare writes yet
 	Projects    []ProjectStatus
 }
 
@@ -119,7 +120,9 @@ func GatherStatus(cfg *Config, rt Runtime) *Status {
 	} else {
 		st.Connections = conns
 	}
-	if out, err := rt.Output("exec", cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "list", "--state", "pending"); err == nil {
+	if !hasApprovalChannel(rt, cfg.ExecutorContainer()) {
+		st.Pending, st.NoApprovals = 0, true
+	} else if out, err := rt.Output("exec", cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "list", "--state", "pending"); err == nil {
 		var p struct {
 			Count int `json:"count"`
 		}
@@ -301,13 +304,15 @@ func (st *Status) Render(w io.Writer) {
 	switch {
 	case st.Pending < 0:
 		fmt.Fprintln(w, "pending approvals: unknown")
+	case st.NoApprovals:
+		fmt.Fprintln(w, "pending approvals: none (no project has write permissions yet)")
 	case st.Pending == 0:
 		fmt.Fprintln(w, "pending approvals: none")
 	default:
 		fmt.Fprintf(w, "pending approvals: %d (review with «ws pending», then «ws approve»)\n", st.Pending)
 	}
 	if len(st.Projects) == 0 {
-		fmt.Fprintln(w, "projects: none yet\n"+StartSteps("PROJECT", ManifestFile, "OWNER/REPO"))
+		fmt.Fprintln(w, "projects: none yet; "+NoProjectsYet)
 		return
 	}
 	for _, p := range st.Projects {

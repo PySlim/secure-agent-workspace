@@ -131,6 +131,7 @@ func TestGatherStatusContainerMode(t *testing.T) {
 		"container inspect --format {{.State.Status}} claude-ws-egress":                "running\n",
 		"exec claude-ws-executor secex-ctl connection list --json":                     connListOut,
 		"exec claude-ws-executor secure-exec-admin db-operations list --state pending": `{"count":2,"operations":[]}`,
+		"exec claude-ws-executor test -S " + adminSocket:                               "",
 	}
 	st := GatherStatus(c, rt)
 	if len(st.Containers) != 2 || st.Pending != 2 || st.ConnErr != "" {
@@ -143,7 +144,7 @@ func TestGatherStatusContainerMode(t *testing.T) {
 	var b bytes.Buffer
 	st.Render(&b)
 	out := b.String()
-	for _, want := range []string{"egress     claude-ws-egress", "write-auto", "PROBLEM: falta x", "pending approvals: 2", "projects: none yet", "ws project add OWNER/REPO"} {
+	for _, want := range []string{"egress     claude-ws-egress", "write-auto", "PROBLEM: falta x", "pending approvals: 2", "projects: none yet", "ws manifest init"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("render lacks %q:\n%s", want, out)
 		}
@@ -222,5 +223,48 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 	rt["secret exists "+p.GitHubSecret(cfg)] = ""
 	if err := x.CloneRepos([]string{"acme-org/private"}); err == nil || !strings.Contains(err.Error(), "token reaches them") {
 		t.Errorf("with a token: err = %v", err)
+	}
+}
+
+// A fresh install has no approval channel (no project may write): status says none, not «unknown».
+func TestGatherStatusNoApprovalChannel(t *testing.T) {
+	c, err := configFrom("/cfg", map[string]string{"WS_EXECUTOR": "container"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := fakeRuntime{
+		"container inspect --format {{.State.Status}} claude-ws-executor": "running\n",
+		"container inspect --format {{.State.Status}} claude-ws-egress":   "running\n",
+		"exec claude-ws-executor secex-ctl connection list --json":        `{"format":"secure-executor/connection-list","schema_version":1,"connections":[]}`,
+	}
+	st := GatherStatus(c, rt)
+	if st.Pending != 0 || !st.NoApprovals {
+		t.Fatalf("status: %+v", st)
+	}
+	var b strings.Builder
+	st.Render(&b)
+	if !strings.Contains(b.String(), "pending approvals: none (no project has write permissions yet)") ||
+		!strings.Contains(b.String(), "projects: none yet; "+NoProjectsYet) {
+		t.Errorf("status output:\n%s", b.String())
+	}
+}
+
+func TestPendingWithoutApprovalChannel(t *testing.T) {
+	c, err := configFrom("/cfg", map[string]string{"WS_EXECUTOR": "container"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	x := &Executor{Cfg: c, Out: &out, RT: fakeRuntime{
+		"container inspect --format {{.State.Status}} claude-ws-executor": "running\n",
+	}}
+	if err := x.Pending(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "No pending operations: no agent can prepare writes yet") {
+		t.Errorf("pending: %q", out.String())
+	}
+	if err := x.Decide("approve", "op-1"); err == nil || !strings.Contains(err.Error(), "no operation op-1 to approve") {
+		t.Errorf("approve: %v", err)
 	}
 }

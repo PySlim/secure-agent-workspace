@@ -43,7 +43,7 @@ func startAll(x *ws.Executor, ps *ws.Projects) error {
 		fmt.Fprintln(x.Out, "executor and proxy running; open a project with «ws claude PROJECT» (ws project list)")
 		return nil
 	}
-	fmt.Fprintln(x.Out, "executor and proxy running; no projects yet:\n"+ws.StartSteps("PROJECT", ws.ManifestFile, "OWNER/REPO"))
+	fmt.Fprintln(x.Out, "executor and proxy running; no projects yet: "+ws.NoProjectsYet)
 	return nil
 }
 
