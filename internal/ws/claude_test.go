@@ -8,9 +8,9 @@ import (
 func TestEnsureClaude(t *testing.T) {
 	cfg, p := svcProject(t)
 	ctr := p.Container(cfg)
-	ver := "exec --user " + p.User() + " " + ctr + " claude --version"
+	ver := "exec " + ctr + " claude --version"
 	install := func(v string) string {
-		return "TTY exec --user " + p.User() + " --workdir /home/claude " + ctr + " " + strings.Join(ClaudeInstallArgs(v), " ")
+		return "TTY exec --workdir /home/claude " + ctr + " " + strings.Join(ClaudeInstallArgs(v), " ")
 	}
 	for _, c := range []struct {
 		cfgVer, have string

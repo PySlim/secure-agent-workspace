@@ -182,5 +182,5 @@ func (x *Executor) CheckWorkspace() error {
 	if ContainerState(x.RT, name) != "running" {
 		return fmt.Errorf("%s is not running (ws claude %s or ws shell %s starts it)", name, x.Project.Name, x.Project.Name)
 	}
-	return x.RT.Interactive("exec", "--user", x.wsUser(), "--workdir", "/workspace", name, "sh", "-c", checkScript)
+	return x.RT.Interactive("exec", "--workdir", "/workspace", name, "sh", "-c", checkScript)
 }

@@ -173,7 +173,7 @@ func TestParseConnListRejectsUnknownFormat(t *testing.T) {
 func TestTokenStatus(t *testing.T) {
 	nowFn = func() time.Time { return time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC) }
 	defer func() { nowFn = time.Now }()
-	gh := "exec --user 1001:1001 claude-ws-acme gh api --include /rate_limit"
+	gh := "exec claude-ws-acme gh api --include /rate_limit"
 	for name, tc := range map[string]struct {
 		header string // "" = no response (error)
 		want   string
@@ -203,7 +203,7 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &Project{Name: "acme", UID: 1002}
-	in := "exec --user 1002:1002 --workdir /workspace -e GIT_TERMINAL_PROMPT=0 " + p.Container(cfg) + " "
+	in := "exec --workdir /workspace -e GIT_TERMINAL_PROMPT=0 " + p.Container(cfg) + " "
 	rt := fakeRuntime{
 		in + "test -d /workspace/done":                                    "",
 		in + "git clone https://github.com/acme-org/ok.git /workspace/ok": "",

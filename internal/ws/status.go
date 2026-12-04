@@ -137,7 +137,7 @@ func GatherStatus(cfg *Config, rt Runtime) *Status {
 // /rate_limit does not count against the rate limit; GitHub reports the expiry of fine-grained and expiring tokens in
 // the Github-Authentication-Token-Expiration header.
 func checkToken(rt Runtime, workspace, user string) TokenStatus {
-	out, err := rt.Output("exec", "--user", user, workspace, "gh", "api", "--include", "/rate_limit")
+	out, err := rt.Output("exec", workspace, "gh", "api", "--include", "/rate_limit")
 	ts := TokenStatus{Checked: true}
 	if err != nil {
 		if strings.Contains(err.Error(), "401") || strings.Contains(out, " 401") {

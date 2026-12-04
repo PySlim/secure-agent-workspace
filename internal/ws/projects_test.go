@@ -1,7 +1,9 @@
 package ws
 
 import (
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -113,7 +115,7 @@ func TestStatusWithProjects(t *testing.T) {
 		"exec claude-ws-executor secex-ctl connection list --json":                     list,
 		"exec claude-ws-executor secure-exec-admin db-operations list --state pending": `{"count":0}`,
 		"secret inspect claude-ws-acme-github":                                         "[]",
-		"exec --user 1001:1001 claude-ws-acme gh api --include /rate_limit":            "HTTP/2.0 200 OK\nGithub-Authentication-Token-Expiration: 2099-01-01 00:00:00 UTC\n",
+		"exec claude-ws-acme gh api --include /rate_limit":                             "HTTP/2.0 200 OK\nGithub-Authentication-Token-Expiration: 2099-01-01 00:00:00 UTC\n",
 	}
 	st := GatherStatus(cfg, rt)
 	var b strings.Builder
@@ -154,10 +156,10 @@ func TestStatusTokenPerProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := fakeRuntime{
-		"container inspect --format {{.State.Status}} claude-ws-acme":       "running\n",
-		"secret inspect claude-ws-acme-github":                              "[]",
-		"secret inspect claude-ws-github":                                   "[]",
-		"exec --user 1001:1001 claude-ws-acme gh api --include /rate_limit": "HTTP/2.0 200 OK\nGithub-Authentication-Token-Expiration: 2099-01-01 00:00:00 UTC\n",
+		"container inspect --format {{.State.Status}} claude-ws-acme": "running\n",
+		"secret inspect claude-ws-acme-github":                        "[]",
+		"secret inspect claude-ws-github":                             "[]",
+		"exec claude-ws-acme gh api --include /rate_limit":            "HTTP/2.0 200 OK\nGithub-Authentication-Token-Expiration: 2099-01-01 00:00:00 UTC\n",
 	}
 	var b strings.Builder
 	GatherStatus(cfg, rt).Render(&b)
@@ -208,6 +210,58 @@ func TestPruneImagesOnlyTouchesWsImages(t *testing.T) {
 		x.PruneImages()
 		if out.Len() != 0 {
 			t.Errorf("unexpected output: %q", out.String())
+		}
+	}
+}
+
+// Callers keep the pointer New returns across Save: it must still be the new project even when its name sorts
+// before the existing ones.
+func TestSaveKeepsPointers(t *testing.T) {
+	cfg := testCfg(t)
+	ps, _ := LoadProjects(cfg)
+	now := time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC)
+	if _, err := ps.New(cfg, "secure-agent-workspace", "", nil, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := ps.Save(); err != nil {
+		t.Fatal(err)
+	}
+	p, err := ps.New(cfg, "probe-two", "", nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ps.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if p.Name != "probe-two" || p.Identity != "claude-probe-two" {
+		t.Fatalf("after Save the new project's pointer is %s (%s)", p.Name, p.Identity)
+	}
+	p.Services = []Service{{Name: "db"}}
+	if err := ps.Save(); err != nil {
+		t.Fatal(err)
+	}
+	ps2, _ := LoadProjects(cfg)
+	if ps2.List[0].Name != "probe-two" || len(ps2.List[0].Services) != 1 || len(ps2.Get("secure-agent-workspace").Services) != 0 {
+		t.Fatalf("saved registry: %+v", ps2.List)
+	}
+}
+
+// «podman exec --user» drops the workspace's --group-add groups on Podman 4.9 (Ubuntu 24.04), and with them the
+// agent's access to the executor's socket: commands run in a workspace take the container's own user (Project.User).
+func TestNoExecUserIntoWorkspaces(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	more, _ := filepath.Glob("../../cmd/ws/*.go")
+	bad := regexp.MustCompile(`"exec",( "-it",)? "--user"`)
+	for _, f := range append(files, more...) {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loc := bad.FindIndex(b); loc != nil {
+			t.Errorf("%s:%d: podman exec with --user", f, 1+strings.Count(string(b[:loc[0]]), "\n"))
 		}
 	}
 }

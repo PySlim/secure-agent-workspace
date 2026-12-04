@@ -219,9 +219,9 @@ func (s streamRuntime) Stream(w io.Writer, args ...string) error {
 func TestResolveAndExportCommit(t *testing.T) {
 	sha := "0123456789abcdef0123456789abcdef01234567"
 	rt := &recRuntime{resp: map[string]string{
-		"exec --user 1001:1001 claude-ws-acme git -C /workspace/api rev-parse --verify --end-of-options HEAD^{commit}": sha + "\n",
-		"exec --user 1001:1001 claude-ws-acme git -C /workspace/api log":                                               "0123456 2026-12-03 Dev: add Dockerfile\n",
-		"exec --user 1001:1001 claude-ws-acme git -C /workspace/api status --porcelain":                                " M src/x.go\n",
+		"exec claude-ws-acme git -C /workspace/api rev-parse --verify --end-of-options HEAD^{commit}": sha + "\n",
+		"exec claude-ws-acme git -C /workspace/api log":                                               "0123456 2026-12-03 Dev: add Dockerfile\n",
+		"exec claude-ws-acme git -C /workspace/api status --porcelain":                                " M src/x.go\n",
 	}}
 	x, _ := newTestExecutor(rt)
 	c, err := x.ResolveCommit("api", "HEAD")
