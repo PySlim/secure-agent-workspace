@@ -20,6 +20,17 @@ type InitEnv struct {
 	Ask       bool // false (--yes, or no terminal): every question takes its default
 	Home      string
 	GitConfig func(key string) string // «git config --global KEY», "" when unset
+	MemTotal  int64                   // memory Podman sees, in bytes (its podman machine on macOS and Windows); 0 if unknown
+}
+
+// DefaultMemory is the per-workspace memory limit «ws init» proposes: 8g, or half the memory Podman sees when that
+// is less (a limit above it means nothing), and never below 2g, which Claude Code and a build need.
+func DefaultMemory(total int64) string {
+	const gib = 1 << 30
+	if total <= 0 {
+		return "8g"
+	}
+	return fmt.Sprintf("%dg", min(8, max(2, total/2/gib)))
 }
 
 // configKeys is the order «ws init» writes the configuration in. Keys of retired features are dropped; any other key
@@ -116,7 +127,7 @@ func Init(e InitEnv) (*Config, error) {
 	}
 	v["WS_GIT_NAME"] = gitAsk("WS_GIT_NAME", "user.name", "git user.name the agent commits with")
 	v["WS_GIT_EMAIL"] = gitAsk("WS_GIT_EMAIL", "user.email", "git user.email the agent commits with")
-	mem := ask("Memory limit per workspace (e.g. 8g, 4096m)", or(prev["WS_MEMORY"], "8g"))
+	mem := ask("Memory limit per workspace (e.g. 8g, 4096m)", or(prev["WS_MEMORY"], DefaultMemory(e.MemTotal)))
 	if pidsRe.MatchString(mem) {
 		mem += "g" // without a unit podman would read bytes
 	}

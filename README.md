@@ -25,6 +25,7 @@ Running an AI coding agent without permission prompts is fast, but whatever it r
 ```
 # Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
 curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh
+export PATH="$HOME/.local/bin:$PATH"   # if the installer says ~/.local/bin is not in your PATH (Ubuntu adds it at your next login)
 ws doctor        # checks Podman, ids, disk…
 ws init          # a few questions, then it pulls the public images
 ws start         # the executor and the egress proxy

@@ -131,6 +131,7 @@ func TestGatherStatusContainerMode(t *testing.T) {
 		"container inspect --format {{.State.Status}} claude-ws-egress":                "running\n",
 		"exec claude-ws-executor secex-ctl connection list --json":                     connListOut,
 		"exec claude-ws-executor secure-exec-admin db-operations list --state pending": `{"count":2,"operations":[]}`,
+		"exec claude-ws-executor test -S " + adminSocket:                               "",
 	}
 	st := GatherStatus(c, rt)
 	if len(st.Containers) != 2 || st.Pending != 2 || st.ConnErr != "" {
@@ -143,7 +144,7 @@ func TestGatherStatusContainerMode(t *testing.T) {
 	var b bytes.Buffer
 	st.Render(&b)
 	out := b.String()
-	for _, want := range []string{"egress     claude-ws-egress", "write-auto", "PROBLEM: falta x", "pending approvals: 2", "projects: none yet", "ws project add OWNER/REPO"} {
+	for _, want := range []string{"egress     claude-ws-egress", "write-auto", "PROBLEM: falta x", "pending approvals: 2", "projects: none yet", "ws manifest init"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("render lacks %q:\n%s", want, out)
 		}
@@ -172,7 +173,7 @@ func TestParseConnListRejectsUnknownFormat(t *testing.T) {
 func TestTokenStatus(t *testing.T) {
 	nowFn = func() time.Time { return time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC) }
 	defer func() { nowFn = time.Now }()
-	gh := "exec --user 1001:1001 claude-ws-acme gh api --include /rate_limit"
+	gh := "exec claude-ws-acme gh api --include /rate_limit"
 	for name, tc := range map[string]struct {
 		header string // "" = no response (error)
 		want   string
@@ -202,7 +203,7 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &Project{Name: "acme", UID: 1002}
-	in := "exec --user 1002:1002 --workdir /workspace -e GIT_TERMINAL_PROMPT=0 " + p.Container(cfg) + " "
+	in := "exec --workdir /workspace -e GIT_TERMINAL_PROMPT=0 " + p.Container(cfg) + " "
 	rt := fakeRuntime{
 		in + "test -d /workspace/done":                                    "",
 		in + "git clone https://github.com/acme-org/ok.git /workspace/ok": "",
@@ -222,5 +223,58 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 	rt["secret exists "+p.GitHubSecret(cfg)] = ""
 	if err := x.CloneRepos([]string{"acme-org/private"}); err == nil || !strings.Contains(err.Error(), "token reaches them") {
 		t.Errorf("with a token: err = %v", err)
+	}
+}
+
+// A fresh install has no approval channel (no project may write): status says none, not «unknown».
+func TestGatherStatusNoApprovalChannel(t *testing.T) {
+	c, err := configFrom("/cfg", map[string]string{"WS_EXECUTOR": "container"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := fakeRuntime{
+		"container inspect --format {{.State.Status}} claude-ws-executor": "running\n",
+		"container inspect --format {{.State.Status}} claude-ws-egress":   "running\n",
+		"exec claude-ws-executor secex-ctl connection list --json":        `{"format":"secure-executor/connection-list","schema_version":1,"connections":[]}`,
+	}
+	st := GatherStatus(c, rt)
+	if st.Pending != 0 || !st.NoApprovals {
+		t.Fatalf("status: %+v", st)
+	}
+	var b strings.Builder
+	st.Render(&b)
+	if !strings.Contains(b.String(), "pending approvals: none (no project has write permissions yet)") ||
+		!strings.Contains(b.String(), "projects: none yet; "+NoProjectsYet) {
+		t.Errorf("status output:\n%s", b.String())
+	}
+}
+
+func TestPendingWithoutApprovalChannel(t *testing.T) {
+	c, err := configFrom("/cfg", map[string]string{"WS_EXECUTOR": "container"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	x := &Executor{Cfg: c, Out: &out, RT: fakeRuntime{
+		"container inspect --format {{.State.Status}} claude-ws-executor": "running\n",
+	}}
+	if err := x.Pending(); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "No pending operations: no agent can prepare writes yet") {
+		t.Errorf("pending: %q", out.String())
+	}
+	if err := x.Decide("approve", "op-1"); err == nil || !strings.Contains(err.Error(), "no operation op-1 to approve") {
+		t.Errorf("approve: %v", err)
+	}
+}
+
+// Podman 4.9 rejects «secret create --replace» for a secret that does not exist yet.
+func TestSecretCreateArgs(t *testing.T) {
+	if got := strings.Join(secretCreateArgs("s", false), " "); got != "secret create s -" {
+		t.Errorf("new secret: %q", got)
+	}
+	if got := strings.Join(secretCreateArgs("s", true), " "); got != "secret create --replace s -" {
+		t.Errorf("existing secret: %q", got)
 	}
 }

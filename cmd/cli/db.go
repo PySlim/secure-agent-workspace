@@ -77,7 +77,7 @@ func dbMain() {
 	}
 	switch {
 	case len(a) == 2 && a[0] == "connections" && a[1] == "list":
-		b, e := api("GET", "/v1/connections", nil)
+		b, e := listConnections()
 		if e != nil {
 			fatal(e)
 		}
@@ -279,6 +279,16 @@ func printResult(b []byte) {
 		extra += " [algún valor fue ocultado por contener una credencial]"
 	}
 	fmt.Printf("filas=%d%s %dms\n", r.RowCount, extra, r.ElapsedMs)
+}
+
+// listConnections asks for the agent's connections. An executor without any connection configured has no
+// connection routes (404): for the agent that means no connections, not a server error.
+func listConnections() ([]byte, error) {
+	b, e := api("GET", "/v1/connections", nil)
+	if e != nil && strings.HasPrefix(e.Error(), "servidor HTTP 404:") {
+		return []byte(`{"count":0,"connections":[]}`), nil
+	}
+	return b, e
 }
 
 func printConnections(b []byte) {

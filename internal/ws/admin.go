@@ -37,6 +37,48 @@ func (x *Executor) Admin(args ...string) error {
 	return x.InExecutor(append([]string{"secure-exec-admin"}, args...)...)
 }
 
+// adminSocket is where the executor listens for approvals (cmd/executor and cmd/admin use the same path).
+const adminSocket = "/run/secure-executor-admin/admin.sock"
+
+// NoApprovalChannel explains why the executor has no approval socket. It opens it only when some agent may prepare
+// writes, so a fresh install (no project, or projects with read-only permissions) has none: nothing can be pending.
+const NoApprovalChannel = "no agent can prepare writes yet, so nothing waits for approval (the executor opens its " +
+	"approval channel once a project has write permissions; if one already has them, see «ws logs executor»)"
+
+// HasApprovalChannel reports whether the executor has its approval socket open.
+func (x *Executor) HasApprovalChannel() bool {
+	return hasApprovalChannel(x.RT, x.Cfg.ExecutorContainer())
+}
+
+func hasApprovalChannel(rt Runtime, container string) bool {
+	_, err := rt.Output("exec", container, "test", "-S", adminSocket)
+	return err == nil
+}
+
+// Pending lists the operations waiting for approval; without an approval channel it says why there are none
+// instead of failing on the missing socket.
+func (x *Executor) Pending() error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		fmt.Fprintln(x.Out, "No pending operations: "+NoApprovalChannel+".")
+		return nil
+	}
+	return x.Admin("db-operations", "list", "--state", "pending")
+}
+
+// Decide approves or rejects an operation; without an approval channel there is nothing to decide on.
+func (x *Executor) Decide(verb, id string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		return fmt.Errorf("no operation %s to %s: %s", id, verb, NoApprovalChannel)
+	}
+	return x.Admin("db-operations", verb, id)
+}
+
 // Ctl runs secure-executor-ctl (configuration) in the executor.
 func (x *Executor) Ctl(args ...string) error {
 	return x.InExecutor(append([]string{"secex-ctl"}, args...)...)
@@ -140,5 +182,5 @@ func (x *Executor) CheckWorkspace() error {
 	if ContainerState(x.RT, name) != "running" {
 		return fmt.Errorf("%s is not running (ws claude %s or ws shell %s starts it)", name, x.Project.Name, x.Project.Name)
 	}
-	return x.RT.Interactive("exec", "--user", x.wsUser(), "--workdir", "/workspace", name, "sh", "-c", checkScript)
+	return x.RT.Interactive("exec", "--workdir", "/workspace", name, "sh", "-c", checkScript)
 }

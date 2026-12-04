@@ -87,7 +87,7 @@ func TestCheckWorkspace(t *testing.T) {
 	if err := x.CheckWorkspace(); err != nil {
 		t.Fatal(err)
 	}
-	if last := rt.calls[len(rt.calls)-1]; !strings.HasPrefix(last, "TTY exec --user 1001:1001 --workdir /workspace "+x.Cfg.Name+"-acme sh -c") {
+	if last := rt.calls[len(rt.calls)-1]; !strings.HasPrefix(last, "TTY exec --workdir /workspace "+x.Cfg.Name+"-acme sh -c") {
 		t.Errorf("%s", last)
 	}
 	rt = &recRuntime{resp: map[string]string{"container inspect": "exited"}}

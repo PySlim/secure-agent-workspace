@@ -16,7 +16,7 @@ func TestAWSKeyIDAskedAndSaved(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &recRuntime{resp: map[string]string{
-		"exec --user 1001:1001 claude-ws-acme secure-exec aws call --connection acme-aws-qa sts get-caller-identity": `{"Account": "123456789012"}`,
+		"exec claude-ws-acme secure-exec aws call --connection acme-aws-qa sts get-caller-identity": `{"Account": "123456789012"}`,
 	}}
 	x, out := newTestExecutor(rt)
 	x.Cfg.Path = filepath.Join(t.TempDir(), "config")

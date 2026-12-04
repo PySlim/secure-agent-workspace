@@ -165,10 +165,10 @@ func (x *Executor) Apply(acts []Action) error {
 	}
 	var broken []string
 	for _, al := range added {
-		test := []string{"exec", "--user", x.wsUser(), x.wsContainer(), "secure-exec", "db", "test", "--connection", al}
+		test := []string{"exec", x.wsContainer(), "secure-exec", "db", "test", "--connection", al}
 		okMark := "ok=true"
 		if awsAliases[al] { // the role can be assumed and the account is the expected one
-			test = []string{"exec", "--user", x.wsUser(), x.wsContainer(), "secure-exec", "aws", "call", "--connection", al, "sts", "get-caller-identity"}
+			test = []string{"exec", x.wsContainer(), "secure-exec", "aws", "call", "--connection", al, "sts", "get-caller-identity"}
 			okMark = `"Account"`
 		}
 		out, err := x.RT.Output(test...)
@@ -386,7 +386,7 @@ func (x *Executor) CloneRepos(repos []string) error {
 		}
 		dir := strings.TrimSuffix(path.Base(url), ".git")
 		// GIT_TERMINAL_PROMPT=0: without a usable token git fails at once instead of asking for a user name.
-		in := []string{"exec", "--user", x.wsUser(), "--workdir", "/workspace", "-e", "GIT_TERMINAL_PROMPT=0", x.wsContainer()}
+		in := []string{"exec", "--workdir", "/workspace", "-e", "GIT_TERMINAL_PROMPT=0", x.wsContainer()}
 		if _, err := x.RT.Output(append(in, "test", "-d", "/workspace/"+dir)...); err == nil {
 			fmt.Fprintf(x.Out, "· %s already in /workspace/%s\n", r, dir)
 			continue

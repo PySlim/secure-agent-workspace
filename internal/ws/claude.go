@@ -33,7 +33,7 @@ func (x *Executor) EnsureClaude() error {
 	if !claudeVersionRe.MatchString(v) {
 		return fmt.Errorf("WS_CLAUDE_VERSION=%q: use latest, stable or a version such as 2.1.0", v)
 	}
-	out, err := x.RT.Output("exec", "--user", x.wsUser(), x.wsContainer(), "claude", "--version")
+	out, err := x.RT.Output("exec", x.wsContainer(), "claude", "--version")
 	have := ""
 	if f := strings.Fields(out); err == nil && len(f) > 0 {
 		have = f[0]
@@ -46,7 +46,7 @@ func (x *Executor) EnsureClaude() error {
 	} else {
 		fmt.Fprintf(x.Out, "· Claude Code %s → %s (WS_CLAUDE_VERSION)\n", have, v)
 	}
-	if err := x.RT.Interactive(append([]string{"exec", "--user", x.wsUser(), "--workdir", "/home/claude", x.wsContainer()}, ClaudeInstallArgs(v)...)...); err != nil {
+	if err := x.RT.Interactive(append([]string{"exec", "--workdir", "/home/claude", x.wsContainer()}, ClaudeInstallArgs(v)...)...); err != nil {
 		return fmt.Errorf("installing Claude Code: %v (is registry.npmjs.org reachable? «ws doctor»)", err)
 	}
 	return nil

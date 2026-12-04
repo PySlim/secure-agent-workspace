@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -62,9 +63,13 @@ func LoadProjects(cfg *Config) (*Projects, error) {
 	return ps, nil
 }
 
+// Save writes the registry sorted by name. It sorts a copy: callers hold pointers into ps.List (Get, New), and
+// sorting in place would leave them pointing at another project (a new project named before an existing one then
+// registered the existing project's identity).
 func (ps *Projects) Save() error {
-	sort.Slice(ps.List, func(i, j int) bool { return ps.List[i].Name < ps.List[j].Name })
-	b, err := json.MarshalIndent(ps, "", "  ")
+	sorted := Projects{List: slices.Clone(ps.List)}
+	sort.Slice(sorted.List, func(i, j int) bool { return sorted.List[i].Name < sorted.List[j].Name })
+	b, err := json.MarshalIndent(sorted, "", "  ")
 	if err != nil {
 		return err
 	}
@@ -124,6 +129,9 @@ func (ps *Projects) Remove(name string) {
 func (p *Project) Container(cfg *Config) string { return cfg.Name + "-" + p.Name }
 
 // User is the --user value for the project's agent.
+// User is the uid:gid the workspace container is created with (with --group-add for the executor's socket).
+// Commands run in it with «podman exec» and no --user: they get that user and its groups. Passing --user to exec
+// drops the --group-add groups on Podman 4.9 (Ubuntu 24.04), and with them the agent's access to the executor.
 func (p *Project) User() string { return strconv.Itoa(p.UID) + ":" + strconv.Itoa(p.UID) }
 
 // volumeMarker keeps a project volume non-empty, so Podman stops resetting its owner (see EnsureWorkspace).
@@ -214,6 +222,11 @@ func (x *Executor) EnsureWorkspace(p *Project) error {
 	// While a volume is empty, Podman gives its mount point the owner of the image directory (uid 1000) on every
 	// mount, which would undo the chown on the workspace's start. So the volumes are mounted at their real paths
 	// (the copy-up of the image's /home/claude happens here) and get a marker file, then the chown.
+	// Before idmapped mounts (Podman < 5, e.g. Ubuntu 24.04's 4.9), the first container with this uid map makes a
+	// chowned copy of the whole image: minutes of silence that look like a hang (seen on a clean Ubuntu 24.04).
+	if x.Out != nil {
+		fmt.Fprintln(x.Out, "preparing the project's volumes (after a new image, older Podman versions copy it first: this can take a few minutes)…")
+	}
 	if _, err := x.RT.Output("run", "--rm", "--uidmap", "0:1:65536", "--gidmap", "0:1:65536", "--user", "0:0",
 		"--network", "none", "--cap-drop", "ALL", "--cap-add", "CHOWN,DAC_OVERRIDE,FOWNER",
 		"-v", p.HomeVolume+":/home/claude", "-v", p.WorkVolume+":/workspace", x.Cfg.Image,
