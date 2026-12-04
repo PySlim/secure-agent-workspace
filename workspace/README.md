@@ -32,6 +32,8 @@ agente de cada proyecto por su uid (1001, 1002…, `SO_PEERCRED`) y nada depende
 
 Requisitos: `podman` funcionando sin root (en Linux, un rango de 65536 ids en `/etc/subuid` y `/etc/subgid`;
 en macOS y Windows, una `podman machine`). `ws doctor` lo comprueba y dice cómo arreglar lo que falte.
+En Windows (experimental, sin probar todavía) lo recomendado es WSL2 con Ubuntu 24.04 y, dentro, los pasos de Linux;
+ver [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
 
 ```
 ws init                 # comprueba el equipo, pregunta la configuración (~/.config/claude-ws/config)

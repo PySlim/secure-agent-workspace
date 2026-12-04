@@ -12,7 +12,7 @@ Ejecutar un agente de IA sin diálogos de permisos es rápido, pero lo que ejecu
 - **Salida a internet por lista de dominios**, a través de un proxy.
 - **Servicios de prueba e imágenes sin Docker:** bases de datos desechables junto al workspace (`services:` en el manifiesto) e imágenes construidas en tu máquina desde un commit que revisas (`ws image build`).
 
-**Inicio rápido:** Linux amd64 con **Podman 4 o superior** sin root (**en Ubuntu, la 24.04 o posterior**: la 22.04 trae Podman 3.4 y no sirve). Comandos en el [README en inglés](README.md#quick-start); guía completa en español: [workspace/README.md](workspace/README.md). Claude Code es software de Anthropic y no va en las imágenes: `ws claude` lo instala desde npm la primera vez que abre cada proyecto; su uso se rige por los términos de Anthropic.
+**Inicio rápido:** Linux amd64 con **Podman 4 o superior** sin root (**en Ubuntu, la 24.04 o posterior**: la 22.04 trae Podman 3.4 y no sirve). Comandos en el [README en inglés](README.md#quick-start); guía completa en español: [workspace/README.md](workspace/README.md). **En Windows (experimental):** usa **WSL2 con Ubuntu 24.04** (`wsl --install -d Ubuntu-24.04`) y sigue dentro los pasos de Linux; es la vía con más probabilidades de funcionar hoy. La instalación nativa con PowerShell y `podman machine` está sin probar. Si pruebas cualquiera de las dos, cuéntalo en [#9](https://github.com/PySlim/secure-agent-workspace/issues/9). Claude Code es software de Anthropic y no va en las imágenes: `ws claude` lo instala desde npm la primera vez que abre cada proyecto; su uso se rige por los términos de Anthropic.
 
 ## Cómo funciona: secure-executor
 
