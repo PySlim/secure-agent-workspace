@@ -55,8 +55,15 @@ type podmanInfo struct {
 		OCIRuntime struct {
 			Name string `json:"name"`
 		} `json:"ociRuntime"`
-		CgroupVersion string `json:"cgroupVersion"`
-		IDMappings    struct {
+		CgroupVersion      string `json:"cgroupVersion"`
+		NetworkBackend     string `json:"networkBackend"`
+		NetworkBackendInfo struct {
+			DNS struct {
+				Path    string `json:"path"`
+				Version string `json:"version"`
+			} `json:"dns"`
+		} `json:"networkBackendInfo"`
+		IDMappings struct {
 			UIDMap []idMap `json:"uidmap"`
 			GIDMap []idMap `json:"gidmap"`
 		} `json:"idMappings"`
@@ -131,6 +138,7 @@ func Doctor(h Host) []Check {
 	add(versionCheck(info.Version.Version))
 	add(rootlessCheck(h, info))
 	add(subIDCheck(h, info))
+	add(networkBackendCheck(h, info))
 	if info.Host.CgroupVersion != "" && info.Host.CgroupVersion != "v2" {
 		add(Check{Name: "cgroups", Level: Warn, Detail: "cgroups " + info.Host.CgroupVersion + ": memory and process limits are not applied without root",
 			Fix: "boot with cgroups v2 (systemd.unified_cgroup_hierarchy=1); most current distributions already do"})
@@ -193,6 +201,30 @@ func rootlessCheck(h Host, info podmanInfo) Check {
 		fix = "podman machine stop && podman machine set --rootful=false && podman machine start"
 	}
 	return Check{Name: "rootless", Level: Fail, Detail: "podman runs as root", Fix: fix}
+}
+
+// networkBackendCheck warns when Podman cannot resolve container names by itself.
+// ws reaches the proxy and executor by name on an internal network, which needs
+// netavark with aardvark-dns. The DNS plugin ships with the backend, so a missing
+// path in podman info means the names will not resolve.
+func networkBackendCheck(h Host, info podmanInfo) Check {
+	const name = "network backend"
+	if info.Host.NetworkBackend != "netavark" {
+		return Check{Name: name, Level: Warn,
+			Detail: info.Host.NetworkBackend + " backend (ws needs netavark for name lookup)",
+			Fix:    "switch Podman to netavark (the default on Podman 4+): podman system migrate"}
+	}
+	path := info.Host.NetworkBackendInfo.DNS.Path
+	if path == "" {
+		fix := "install aardvark-dns and restart the backend: sudo dnf install aardvark-dns, then podman system migrate"
+		if h.machine() {
+			fix = "recreate the podman machine (podman machine rm && podman machine init): it ships aardvark-dns"
+		}
+		return Check{Name: name, Level: Warn,
+			Detail: "netavark but no aardvark-dns (ws cannot resolve container names)",
+			Fix:    fix}
+	}
+	return Check{Name: name, Level: OK, Detail: "netavark with aardvark-dns"}
 }
 
 func subIDCheck(h Host, info podmanInfo) Check {
