@@ -214,6 +214,11 @@ func (x *Executor) EnsureWorkspace(p *Project) error {
 	// While a volume is empty, Podman gives its mount point the owner of the image directory (uid 1000) on every
 	// mount, which would undo the chown on the workspace's start. So the volumes are mounted at their real paths
 	// (the copy-up of the image's /home/claude happens here) and get a marker file, then the chown.
+	// Before idmapped mounts (Podman < 5, e.g. Ubuntu 24.04's 4.9), the first container with this uid map makes a
+	// chowned copy of the whole image: minutes of silence that look like a hang (seen on a clean Ubuntu 24.04).
+	if x.Out != nil {
+		fmt.Fprintln(x.Out, "preparing the project's volumes (after a new image, older Podman versions copy it first: this can take a few minutes)…")
+	}
 	if _, err := x.RT.Output("run", "--rm", "--uidmap", "0:1:65536", "--gidmap", "0:1:65536", "--user", "0:0",
 		"--network", "none", "--cap-drop", "ALL", "--cap-add", "CHOWN,DAC_OVERRIDE,FOWNER",
 		"-v", p.HomeVolume+":/home/claude", "-v", p.WorkVolume+":/workspace", x.Cfg.Image,
