@@ -26,12 +26,22 @@ func (x *Executor) TokenSecret(p *Project) string {
 
 // StoreSecret saves a value as a Podman secret, replacing an existing one; the value goes through stdin only.
 func (x *Executor) StoreSecret(name, value string) error {
-	cmd := exec.Command("podman", "secret", "create", "--replace", name, "-")
+	_, err := x.RT.Output("secret", "exists", name)
+	cmd := exec.Command("podman", secretCreateArgs(name, err == nil)...)
 	cmd.Stdin = strings.NewReader(value)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("podman secret create: %s", firstLine(string(out)))
 	}
 	return nil
+}
+
+// secretCreateArgs passes --replace only when the secret exists: Podman 4.9 (Ubuntu 24.04) fails with
+// «deleting secret : : no secret data with ID» when --replace is given for a secret that does not exist yet.
+func secretCreateArgs(name string, exists bool) []string {
+	if exists {
+		return []string{"secret", "create", "--replace", name, "-"}
+	}
+	return []string{"secret", "create", name, "-"}
 }
 
 // ReadSecretLine reads a line from the terminal without echoing it. Turning the echo off depends on the OS

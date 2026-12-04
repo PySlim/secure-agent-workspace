@@ -268,3 +268,13 @@ func TestPendingWithoutApprovalChannel(t *testing.T) {
 		t.Errorf("approve: %v", err)
 	}
 }
+
+// Podman 4.9 rejects «secret create --replace» for a secret that does not exist yet.
+func TestSecretCreateArgs(t *testing.T) {
+	if got := strings.Join(secretCreateArgs("s", false), " "); got != "secret create s -" {
+		t.Errorf("new secret: %q", got)
+	}
+	if got := strings.Join(secretCreateArgs("s", true), " "); got != "secret create --replace s -" {
+		t.Errorf("existing secret: %q", got)
+	}
+}
