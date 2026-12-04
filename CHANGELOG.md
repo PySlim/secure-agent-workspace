@@ -3,7 +3,22 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+
+## [0.4.0-rc6] — 2026-12-04 (release candidate)
+Fixes found by following the quick start on a clean **Ubuntu 24.04** (Podman 4.9.3). On rc5 there, the first project could not store its GitHub token and the agent could not reach the executor. Upgrading from rc5: `ws upgrade` (it pulls the new images and recreates the executor and the proxy; it asks before recreating workspaces in use).
+### Fixed
+- The agent could not reach the executor on Podman 4.9 ("no se pudo conectar con el ejecutor"): `podman exec --user` drops the container's `--group-add` groups there, and that group opens the executor's socket. Commands in a workspace (`ws claude`, `ws shell`, `ws check`, clones, connection tests) now run as the container's own user.
+- `ws project add` could not store a project's first GitHub token on Podman 4.9 (`deleting secret : : no secret data with ID`): `--replace` is passed only when the secret already exists.
+- A new project whose name sorted before an existing one registered the **existing** project's agent identity (the project registry was sorted in place under a pointer to the new project).
+- If `ws project add` failed after registering the agent, running it again left the executor without the new identity: the executor now restarts right after the registration.
+- Agent CLI: with no connections configured, `secure-exec db|aws connections list` printed `servidor HTTP 404`; it now says there are none.
+- `ws pending`, `ws approve` and `ws reject` before any project could write failed with a raw socket error, and `ws status` said `pending approvals: unknown`; they now say that nothing can be pending yet and why.
 ### Changed
+- `ws project add` says that preparing the volumes can take minutes (Podman 4.9 copies the image the first time: 3.5 minutes of silence on the test machine).
+- `ws init` proposes a memory limit per workspace of half the memory Podman sees, between 2g and 8g (it was always 8g).
+- `ws doctor` says how to install `git` and `gh` on each system.
+- `ws start` and `ws status` print one line instead of the full list of project steps when there are no projects.
+- README: the `PATH` line after `install.sh`, a Windows note (WSL2 + Ubuntu 24.04, untested; issue #9).
 - README: opens with what `ws` gives and a quick start with clear requirements (Podman 4+, Ubuntu 24.04+); the executor's design follows. Capabilities list AWS and PostgreSQL migrations.
 - `ws doctor` fails (it only warned) with Podman older than 4, and says Ubuntu 22.04 ships 3.4: found installing on a clean 22.04.
 - `install/release-ws.sh` refuses a workspace image that contains Claude Code, and the release notes say how it is installed.
