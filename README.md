@@ -20,6 +20,8 @@ Running an AI coding agent without permission prompts is fast, but whatever it r
 
 **Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. macOS and Windows (with a `podman machine`) builds exist but have **not been tested on real machines yet**.
 
+**On Windows (experimental):** use **WSL2 with Ubuntu 24.04** (`wsl --install -d Ubuntu-24.04`) and follow the Linux steps below inside it; that is the path most likely to work today. The native PowerShell install with a `podman machine` is untested. If you try either, please report what happens in [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
+
 ```
 # Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
 curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh
@@ -146,7 +148,7 @@ secure-exec-admin db-operations approve <operation-id>                        # 
 
 - **R1**: agent identities with administrative privileges defeat the model (see above).
 - Prerelease; no external security audit; artifacts unsigned.
-- `ws`: tested on Linux amd64 only; `install.ps1`, the Windows console and Windows paths in volume mounts are untested; binaries are unsigned (Windows SmartScreen will warn).
+- `ws`: tested on Linux amd64 only (on Windows, WSL2 + Ubuntu 24.04 is the recommended, still untested, path: [#9](https://github.com/PySlim/secure-agent-workspace/issues/9)); `install.ps1`, the Windows console and Windows paths in volume mounts are untested; binaries are unsigned (Windows SmartScreen will warn).
 - System install: linux/amd64 only. The clean-install acceptance on a second Linux machine (VM with real systemd) is **still pending**; see [docs/distribucion/VM-VALIDATION.md](docs/distribucion/VM-VALIDATION.md).
 - Oracle is read-only. PostgreSQL has no DDL. Brevo writes are limited to templates.
 - Most operational documentation and CLI messages are in Spanish; English translations are welcome contributions.
