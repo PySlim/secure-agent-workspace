@@ -56,7 +56,10 @@ type podmanInfo struct {
 			Name string `json:"name"`
 		} `json:"ociRuntime"`
 		CgroupVersion string `json:"cgroupVersion"`
-		IDMappings    struct {
+		CgroupManager string `json:"cgroupManager"`
+		// CgroupControllers are the controllers podman may use; nil when podman does not report them.
+		CgroupControllers *[]string `json:"cgroupControllers"`
+		IDMappings        struct {
 			UIDMap []idMap `json:"uidmap"`
 			GIDMap []idMap `json:"gidmap"`
 		} `json:"idMappings"`
@@ -154,7 +157,7 @@ func Doctor(h Host) []Check {
 		add(Check{Name: "cgroups", Level: Warn, Detail: "cgroups " + info.Host.CgroupVersion + ": memory and process limits are not applied without root",
 			Fix: "boot with cgroups v2 (systemd.unified_cgroup_hierarchy=1); most current distributions already do"})
 	} else {
-		add(Check{Name: "cgroups", Level: OK, Detail: "v2"})
+		add(cgroupCheck(h, info))
 	}
 	if rt := info.Host.OCIRuntime.Name; rt != "" && rt != "crun" {
 		add(Check{Name: "oci runtime", Level: Warn, Detail: rt + " (ws is tested with crun)", Fix: "install crun; podman picks it by default"})
@@ -212,6 +215,43 @@ func rootlessCheck(h Host, info podmanInfo) Check {
 		fix = "podman machine stop && podman machine set --rootful=false && podman machine start"
 	}
 	return Check{Name: "rootless", Level: Fail, Detail: "podman runs as root", Fix: fix}
+}
+
+// limitControllers are the cgroup controllers every workspace needs: ws always sets --memory and --pids-limit.
+var limitControllers = []string{"memory", "pids"}
+
+// cgroupCheck fails when podman cannot apply the memory and process limits ws sets on every container: crun would
+// refuse to start them («open memory.max … No such file or directory»). This is the case of the rootless podman
+// machine on WSL, whose cgroup manager is cgroupfs with no controllers delegated.
+func cgroupCheck(h Host, info podmanInfo) Check {
+	if info.Host.CgroupControllers == nil {
+		return Check{Name: "cgroups", Level: OK, Detail: "v2"}
+	}
+	have := map[string]bool{}
+	for _, c := range *info.Host.CgroupControllers {
+		have[c] = true
+	}
+	var missing []string
+	for _, c := range limitControllers {
+		if !have[c] {
+			missing = append(missing, c)
+		}
+	}
+	if len(missing) == 0 {
+		return Check{Name: "cgroups", Level: OK, Detail: "v2"}
+	}
+	detail := fmt.Sprintf("v2, but podman cannot use the %s controller(s) (cgroup manager %s): ws cannot limit the "+
+		"workspaces' memory and processes, so it does not start them", strings.Join(missing, ", "), info.Host.CgroupManager)
+	fix := "enable cgroup delegation for your user (a systemd user session delegates memory and pids; " +
+		"see https://rootlesscontaine.rs/getting-started/common/cgroup2/), then «podman system migrate»"
+	switch h.GOOS {
+	case "windows":
+		fix = "the podman machine on WSL does not delegate cgroup controllers: native Windows is not supported yet; " +
+			"run ws inside WSL2 instead (wsl --install -d Ubuntu-24.04, then the Linux steps of the README)"
+	case "darwin":
+		fix = "recreate the podman machine (podman machine rm && podman machine init) and run «ws doctor» again"
+	}
+	return Check{Name: "cgroups", Level: Fail, Detail: detail, Fix: fix}
 }
 
 func subIDCheck(h Host, info podmanInfo) Check {
