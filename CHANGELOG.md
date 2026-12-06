@@ -3,11 +3,11 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
-Found testing on **Windows Server 2025** (build 26100, the base of Windows 11 24H2) on a cloud VM with nested virtualization ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Through **WSL2 + Ubuntu 24.04** the whole quick start works: install, `ws doctor`, `ws init`, `ws start`, `ws project add`, `ws claude` and a pull request prepared by the agent.
+Found testing on **Windows Server 2025** (build 26100, the base of Windows 11 24H2) on a cloud VM with nested virtualization, and in a report from a user on **Windows 11** ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Through **WSL2 + Ubuntu 24.04** the whole quick start works: install, `ws doctor`, `ws init`, `ws start`, `ws project add`, `ws claude` and a pull request prepared by the agent.
 ### Fixed
 - `ws doctor` said «cgroups v2: ok» where podman cannot apply memory and process limits, and `ws project add` then failed with `crun: open memory.max … No such file or directory`. It now reads the controllers podman can use and fails if `memory` or `pids` is missing, naming the cgroup manager and how to fix it. This is the case of the rootless `podman machine` on WSL (Podman 5.8: cgroupfs, no controllers), so native Windows is reported as not supported yet, with WSL2 as the way.
 ### Changed
-- README: Windows means WSL2 + Ubuntu 24.04 (tested); work from the Linux home, not `/mnt/c`; installing WSL needs administrator rights; native Windows does not work yet.
+- README: Windows means WSL2 + Ubuntu 24.04 (tested on Windows Server 2025 and, by a user, on Windows 11); work from the Linux home, not `/mnt/c`; installing WSL needs administrator rights and, on a clean machine, a second `wsl --install` after the reboot; `gh auth login` in WSL goes through https://github.com/login/device; native Windows does not work yet.
 
 ## [0.4.0-rc6] — 2026-12-04 (release candidate)
 Fixes found by following the quick start on a clean **Ubuntu 24.04** (Podman 4.9.3). On rc5 there, the first project could not store its GitHub token and the agent could not reach the executor. Upgrading from rc5: `ws upgrade` (it pulls the new images and recreates the executor and the proxy; it asks before recreating workspaces in use).
