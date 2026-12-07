@@ -380,6 +380,11 @@ func TestTerminalRealConScript(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(bd, "cmd", "admin", "dbops.go"), dbo, 0600)
+	rec, err := os.ReadFile("reconcile.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = os.WriteFile(filepath.Join(bd, "cmd", "admin", "reconcile.go"), rec, 0600)
 	mod, _ := os.ReadFile("../../go.mod")
 	_ = os.WriteFile(filepath.Join(bd, "go.mod"), bytes.Replace(mod, []byte("module example.com/secure-executor"), []byte("module example.com/secure-executor"), 1), 0600)
 	if err := copyTree("../../internal", filepath.Join(bd, "internal")); err != nil {

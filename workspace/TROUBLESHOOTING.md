@@ -232,3 +232,26 @@ egress proxy, and services have no internet access.
   network requires. `--offline` disables the network on purpose.
 - *the registry refused the push*: log in on the host with your own credentials (the error prints the command for
   ECR and ghcr.io) and retry. The agent never gets those credentials.
+
+## 7. An operation has an unknown result (`indeterminate`)
+
+A write can end without the executor knowing whether it was applied: a database connection that drops after the
+`COMMIT` is sent, or an AWS call that runs out of time (`aws_timeout`). The operation is then **indeterminate**: the
+agent cannot retry it or prepare an equal one, and it tells you the command to run. `ws status` and `ws pending`
+also show it.
+
+```
+ws reconcile             # lists the operations with an unknown result
+ws reconcile 9676e9ac    # its first 8 characters are enough
+```
+
+`ws reconcile ID` shows what the operation was and asks the executor to check what happened, without changing
+anything: in the **database** (PostgreSQL), or in **CloudTrail** for AWS, where every operation has its own role
+session (`secex-<operation id>`) and the lookup uses the connection's read role. When the check is conclusive you
+confirm it with `y`. CloudTrail can take up to 15 minutes to show a call: right after the operation the check says
+when to try again.
+
+When the executor cannot settle it (no permission to read CloudTrail, a Terraform apply, a connection that is gone),
+it prints how to check it yourself, asks what you found and a one-line note, and you state it, on your own
+responsibility, by typing `reconcile <id> applied|not_applied`. Either way the outcome is recorded in the audit
+log. Then tell the agent: if it was not applied, it may prepare the operation again (a new one, approved again).

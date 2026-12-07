@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"time"
 )
 
 // Op es el nombre de una operación de política («templates.list», «pg.query»…).
@@ -190,6 +191,10 @@ type Evidence struct {
 	// Body es el payload canónico aprobado: lo necesitan los conectores que verifican contra el estado remoto
 	// (PostgreSQL). Brevo no lo usa (nil).
 	Body json.RawMessage
+	// OpID and the window in which the operation ran (From: approved or created; To: finished): connectors that
+	// check an audit trail (AWS CloudTrail) look for the operation's own session there.
+	OpID     string
+	From, To time.Time
 }
 
 // Proof es el resultado de la comprobación remota.

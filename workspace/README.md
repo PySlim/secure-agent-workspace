@@ -117,6 +117,7 @@ ws check NOMBRE         # identidad, privilegios, ejecutor, GitHub y red, dentro
 ws cp NOMBRE ~/Downloads/x.zip repo     # pasar un archivo al workspace (a /workspace/repo)
 ws cp NOMBRE --from repo/informe.md     # traer uno del workspace a la carpeta actual
 ws pending | ws approve ID | ws reject ID
+ws reconcile [ID]       # operaciones con resultado desconocido: el ejecutor comprueba, tú confirmas
 ```
 
 Auditar la instalación, diagnosticar por qué el agente no llega a AWS o a una base de datos y cambiar una conexión:

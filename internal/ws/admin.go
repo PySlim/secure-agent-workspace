@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -65,7 +66,53 @@ func (x *Executor) Pending() error {
 		fmt.Fprintln(x.Out, "No pending operations: "+NoApprovalChannel+".")
 		return nil
 	}
-	return x.Admin("db-operations", "list", "--state", "pending")
+	if err := x.Admin("db-operations", "list", "--state", "pending"); err != nil {
+		return err
+	}
+	if n := countToReconcile(x.RT, x.Cfg.ExecutorContainer()); n > 0 {
+		fmt.Fprintf(x.Out, "\n%d operation(s) have an UNKNOWN result (they may or may not have been applied): «ws reconcile»\n", n)
+	}
+	return nil
+}
+
+// countToReconcile is how many operations have an unknown result and are not reconciled yet (0 if it cannot tell).
+func countToReconcile(rt Runtime, container string) int {
+	out, err := rt.Output("exec", container, "secure-exec-admin", "db-operations", "list", "--state", "indeterminate")
+	if err != nil {
+		return 0
+	}
+	var l struct {
+		Operations []struct {
+			Reconcile bool `json:"reconcileRequired"`
+		} `json:"operations"`
+	}
+	if json.Unmarshal([]byte(out), &l) != nil {
+		return 0
+	}
+	n := 0
+	for _, o := range l.Operations {
+		if o.Reconcile {
+			n++
+		}
+	}
+	return n
+}
+
+// Reconcile settles operations whose result is unknown: without an id it lists them; with one (or its first 8
+// characters) the executor checks what happened (database or CloudTrail) and the operator confirms or states it.
+func (x *Executor) Reconcile(id string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		fmt.Fprintln(x.Out, "Nothing to reconcile: "+NoApprovalChannel+".")
+		return nil
+	}
+	args := []string{"exec", "-it", "-e", "SECEX_RECONCILE_CMD=ws reconcile", x.Cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "reconcile"}
+	if id != "" {
+		args = append(args, id)
+	}
+	return x.RT.Interactive(args...)
 }
 
 // Decide approves or rejects an operation; without an approval channel there is nothing to decide on.
