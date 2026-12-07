@@ -221,8 +221,9 @@ func rootlessCheck(h Host, info podmanInfo) Check {
 var limitControllers = []string{"memory", "pids"}
 
 // cgroupCheck fails when podman cannot apply the memory and process limits ws sets on every container: crun would
-// refuse to start them («open memory.max … No such file or directory»). This is the case of the rootless podman
-// machine on WSL, whose cgroup manager is cgroupfs with no controllers delegated.
+// refuse to start them («open memory.max … No such file or directory»). This is the case of a rootless podman
+// machine on WSL created by Podman 6.1 or earlier (cgroupfs, no controllers); machines created by Podman 6.2 or later
+// run under WSL's systemd, which delegates cpu, io, memory and pids (tested on Windows Server 2025 with Podman 6.2.1).
 func cgroupCheck(h Host, info podmanInfo) Check {
 	if info.Host.CgroupControllers == nil {
 		return Check{Name: "cgroups", Level: OK, Detail: "v2"}
@@ -246,8 +247,11 @@ func cgroupCheck(h Host, info podmanInfo) Check {
 		"see https://rootlesscontaine.rs/getting-started/common/cgroup2/), then «podman system migrate»"
 	switch h.GOOS {
 	case "windows":
-		fix = "the podman machine on WSL does not delegate cgroup controllers: native Windows is not supported yet; " +
-			"run ws inside WSL2 instead (wsl --install -d Ubuntu-24.04, then the Linux steps of the README)"
+		fix = "this podman machine was created by Podman 6.1 or earlier, which runs it without WSL's systemd and " +
+			"delegates no cgroup controllers (updating Podman does not change an existing machine). Install Podman " +
+			"6.2 or later, then recreate the machine (it deletes its containers and images; «ws init» fetches them " +
+			"again): podman machine rm, podman machine init, podman machine start. Or run ws inside WSL2 " +
+			"(wsl --install -d Ubuntu-24.04, then the Linux steps of the README)"
 	case "darwin":
 		fix = "recreate the podman machine (podman machine rm && podman machine init) and run «ws doctor» again"
 	}
