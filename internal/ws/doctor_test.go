@@ -143,8 +143,10 @@ func TestDoctorCgroupControllers(t *testing.T) {
 		{"systemd delegation", "linux", withCtl("systemd", `["cpu","memory","pids"]`), OK, ""},
 		{"not reported", "linux", goodInfo, OK, ""},
 		{"no delegation on linux", "linux", withCtl("cgroupfs", `["cpu"]`), Fail, "rootlesscontaine.rs"},
-		// the rootless podman machine on WSL (Podman 5.8): cgroupfs and no controllers at all
-		{"podman machine on WSL", "windows", withCtl("cgroupfs", `[]`), Fail, "WSL2"},
+		// a rootless podman machine on WSL created by Podman 5.8: cgroupfs and no controllers at all
+		{"old podman machine on WSL", "windows", withCtl("cgroupfs", `[]`), Fail, "Podman 6.2 or later, then recreate the machine"},
+		// one created by Podman 6.2.1: WSL's systemd delegates the controllers
+		{"podman machine on WSL, Podman 6.2", "windows", withCtl("systemd", `["cpu","io","memory","pids"]`), OK, ""},
 	} {
 		rt := fakeRuntime{"info --format json": c.info, "machine inspect": running}
 		var got *Check
