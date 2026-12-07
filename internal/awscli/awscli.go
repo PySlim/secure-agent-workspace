@@ -281,7 +281,11 @@ func (r *Runner) Call(ctx context.Context, base Creds, t Target, c Command) (Res
 
 // CallWithLimits es Call con límites de salida y de tiempo propios de la conexión (0 = los del ejecutor; nunca más altos).
 func (r *Runner) CallWithLimits(ctx context.Context, base Creds, t Target, c Command, maxBytes int, timeout time.Duration) (Result, error) {
-	if timeout > 0 && (r.Timeout <= 0 || timeout < r.Timeout) {
+	if timeout > 0 {
+		if r.Timeout > 0 && timeout > r.Timeout {
+			timeout = r.Timeout
+		}
+		// one deadline for the whole call: assuming the role and the operation together
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeout)
 		defer cancel()

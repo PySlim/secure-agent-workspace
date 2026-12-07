@@ -27,8 +27,10 @@ el ejecutor y la política IAM de cada rol.
   no sea de lectura (nunca IAM, STS, KMS, Secrets Manager ni la organización: no busques rodeos). Muestra al usuario la
   llamada exacta y pide su aprobación **antes** de prepararla. Con aprobación queda PENDIENTE hasta que un operador la apruebe
   (`ws approve` en su equipo); automática se ejecuta al prepararla. No digas que se aplicó hasta ver `estado=executed`.
-- `indeterminate`: **no reintentes** ni prepares otra igual; avisa al usuario (un operador lo comprueba en CloudTrail,
-  sesión `secex-OPID`, y lo concilia).
+- `indeterminate` (resultado desconocido, p. ej. `aws_timeout`): **no reintentes** ni prepares otra igual. Dile al
+  usuario el mensaje que imprime la CLI, con el comando exacto: `ws reconcile OPID8` (los 8 primeros caracteres), que
+  ejecuta **en su equipo**; el ejecutor lo comprueba en CloudTrail y el usuario lo confirma. Espera a que te diga el
+  resultado: si no se aplicó, prepara otra solo si sigue haciendo falta.
 - Producción no admite escrituras ni Terraform. Errores como `not_authorized`, `assume_role_failed`,
   `aws_operation_forbidden`: repórtalos tal cual; no busques rodeos.
 

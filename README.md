@@ -55,6 +55,7 @@ ws start                                  # executor and egress proxy
 ws manifest init && ws project add --file .claude-ws.yaml    # one workspace per project (from the repo's clone)
 ws claude NAME                            # Claude Code inside the project's workspace
 ws pending | ws approve ID | ws reject ID # approve the agent's writes from the host
+ws reconcile [ID]                         # a write with an unknown result: the executor checks, you confirm
 ```
 To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
 `ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).

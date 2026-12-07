@@ -20,6 +20,7 @@ type Status struct {
 	ConnErr     string // why connections could not be read, if so
 	Pending     int    // pending database operations awaiting approval; -1 if unknown
 	NoApprovals bool   // the executor has no approval channel: no agent can prepare writes yet
+	Unknown     int    // operations whose result is unknown and wait for «ws reconcile»
 	Projects    []ProjectStatus
 }
 
@@ -129,6 +130,7 @@ func GatherStatus(cfg *Config, rt Runtime) *Status {
 		if json.Unmarshal([]byte(out), &p) == nil {
 			st.Pending = p.Count
 		}
+		st.Unknown = countToReconcile(rt, cfg.ExecutorContainer())
 	}
 	return st
 }
@@ -310,6 +312,9 @@ func (st *Status) Render(w io.Writer) {
 		fmt.Fprintln(w, "pending approvals: none")
 	default:
 		fmt.Fprintf(w, "pending approvals: %d (review with «ws pending», then «ws approve»)\n", st.Pending)
+	}
+	if st.Unknown > 0 {
+		fmt.Fprintf(w, "unknown results: %d operation(s) may or may not have been applied: «ws reconcile»\n", st.Unknown)
 	}
 	if len(st.Projects) == 0 {
 		fmt.Fprintln(w, "projects: none yet; "+NoProjectsYet)

@@ -421,3 +421,38 @@ func TestAWSErrorDeEscrituraSeDevuelve(t *testing.T) {
 		t.Fatalf("%s", body)
 	}
 }
+
+// An indeterminate AWS write is checked in CloudTrail (session secex-<id>) with the read role: the operator sees the
+// conclusion first (verify changes nothing) and reconciles without attesting; stating the opposite is refused.
+func TestAWSIndeterminateCheckedInCloudTrail(t *testing.T) {
+	r := newAWSRig(t)
+	r.result = func([]string) ([]byte, []byte, int, error) { return nil, []byte("error"), 255, nil }
+	_, m := r.prepare("aws-qa", "--cluster", "main", "--service", "api", "--desired-count", "2")
+	id := m["opId"].(string)
+	if _, body := r.approve(id); !strings.Contains(body, `"state":"indeterminate"`) {
+		t.Fatal(body)
+	}
+	ev, _ := json.Marshal(map[string]any{"eventName": "UpdateService", "eventTime": "2026-12-07T01:42:01Z", "readOnly": false})
+	r.result = func(argv []string) ([]byte, []byte, int, error) {
+		if argv[0] != "cloudtrail" || !strings.Contains(strings.Join(argv, " "), "AttributeValue=secex-"+id) {
+			return nil, []byte("unexpected call"), 255, nil
+		}
+		b, _ := json.Marshal(map[string]any{"Events": []map[string]string{{"CloudTrailEvent": string(ev)}}})
+		return b, nil, 0, nil
+	}
+	code, body := r.adm("POST", "/admin/v1/db-operations/"+id+"/verify", nil)
+	if code != 200 || !strings.Contains(body, `"state":"applied"`) || !strings.Contains(body, "UpdateService") {
+		t.Fatalf("%d %s", code, body)
+	}
+	code, body = r.adm("POST", "/admin/v1/db-operations/"+id+"/reconcile", map[string]any{"resolution": "not_applied", "evidence": "nothing in the console"})
+	if code != 409 || !strings.Contains(body, "evidence_conflict") {
+		t.Fatalf("%d %s", code, body)
+	}
+	code, body = r.adm("POST", "/admin/v1/db-operations/"+id+"/reconcile", map[string]any{"resolution": "applied", "evidence": "CloudTrail: UpdateService accepted"})
+	if code != 200 || !strings.Contains(body, `"verification":"remote-verified"`) {
+		t.Fatalf("%d %s", code, body)
+	}
+	if code, body = r.adm("POST", "/admin/v1/db-operations/"+id+"/verify", nil); code != 409 {
+		t.Fatalf("an operation already reconciled is not checked again: %d %s", code, body)
+	}
+}

@@ -103,3 +103,27 @@ func TestAWSClaveCompartidaEntreConexionesAWS(t *testing.T) {
 		t.Fatal("una conexión postgresql reutilizó la clave de aws")
 	}
 }
+
+// An aws connection has its own time limit: 30 s by default, up to 60 s; SQL connections keep the 10 s cap.
+func TestAWSCallTimeout(t *testing.T) {
+	timeout := func(limits string) (int, error) {
+		c, err := Parse([]byte(awsCatalog(strings.Replace(awsConn, "%s", limits, 1))))
+		if err != nil {
+			return 0, err
+		}
+		a, _ := c.ByAlias("ejemplo-aws-qa")
+		return a.Limits.StatementTimeoutMs, nil
+	}
+	if got, err := timeout(""); err != nil || got != AWSCallTimeoutMs {
+		t.Errorf("default = %d, %v; want %d", got, err, AWSCallTimeoutMs)
+	}
+	if got, err := timeout(`,"limits":{"statement_timeout_ms":60000}`); err != nil || got != AWSCallTimeoutCapMs {
+		t.Errorf("at the cap = %d, %v", got, err)
+	}
+	if _, err := timeout(`,"limits":{"statement_timeout_ms":60001}`); err == nil {
+		t.Error("above the aws cap must be refused")
+	}
+	if Caps.StatementTimeoutMs != 10000 {
+		t.Errorf("the SQL cap changed: %d", Caps.StatementTimeoutMs)
+	}
+}
