@@ -67,6 +67,14 @@ type Limits struct {
 // de seguridad ni una autorización de escrituras). La configuración ordinaria solo puede reducirlos.
 var Caps = Limits{MaxRows: 500, MaxBytes: 1 << 20, StatementTimeoutMs: 10000, LockTimeoutMs: 2000, MaxRowsChanged: 100}
 
+// AWSCallTimeoutCapMs is the hard cap of statement_timeout_ms on an aws connection, and AWSCallTimeoutMs its default.
+// One AWS call starts the AWS CLI, assumes the connection's role and makes the call, all through the egress proxy:
+// the 10 s that bound an SQL statement left legitimate calls (ssm send-command) timed out and their result unknown.
+const (
+	AWSCallTimeoutCapMs = 60000
+	AWSCallTimeoutMs    = 30000
+)
+
 // Credential es la referencia a un acceso técnico: el usuario y el NOMBRE de la credencial protegida
 // (no su valor).
 type Credential struct {
@@ -466,7 +474,10 @@ func Parse(data []byte) (*Catalog, error) {
 			parseOracleTransport(bad, w, r, &c)
 		}
 		// límites: solo más estrictos que los topes
-		lim := Caps
+		lim, timeoutCap := Caps, Caps.StatementTimeoutMs
+		if r.Engine == AWS {
+			lim.StatementTimeoutMs, timeoutCap = AWSCallTimeoutMs, AWSCallTimeoutCapMs
+		}
 		if r.Limits != nil {
 			for _, f := range []struct {
 				name string
@@ -476,7 +487,7 @@ func Parse(data []byte) (*Catalog, error) {
 			}{
 				{"max_rows", r.Limits.MaxRows, Caps.MaxRows, &lim.MaxRows},
 				{"max_bytes", r.Limits.MaxBytes, Caps.MaxBytes, &lim.MaxBytes},
-				{"statement_timeout_ms", r.Limits.StatementTimeoutMs, Caps.StatementTimeoutMs, &lim.StatementTimeoutMs},
+				{"statement_timeout_ms", r.Limits.StatementTimeoutMs, timeoutCap, &lim.StatementTimeoutMs},
 				{"lock_timeout_ms", r.Limits.LockTimeoutMs, Caps.LockTimeoutMs, &lim.LockTimeoutMs},
 				{"max_rows_changed", r.Limits.MaxRowsChanged, Caps.MaxRowsChanged, &lim.MaxRowsChanged},
 			} {

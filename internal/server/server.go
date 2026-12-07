@@ -133,7 +133,7 @@ func New(o Options) *Server {
 		}
 		run := o.AWSRunner
 		if run == nil {
-			run = awscli.NewRunner("", connections.Caps.MaxBytes, time.Duration(connections.Caps.StatementTimeoutMs)*time.Millisecond*3, red.Add)
+			run = awscli.NewRunner("", connections.Caps.MaxBytes, time.Duration(connections.AWSCallTimeoutCapMs)*time.Millisecond, red.Add)
 		}
 		srv.aws = awsconn.New(awsconn.Options{Catalog: o.Connections, Runner: run})
 		if err := srv.reg.Register(srv.aws); err != nil {

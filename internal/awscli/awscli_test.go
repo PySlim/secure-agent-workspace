@@ -222,3 +222,27 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+// TestOneDeadlineForRoleAndCall: the connection's time limit bounds assuming the role and the call together, also
+// when it equals the runner's own limit (an aws connection at the 60 s cap); before, each step got the whole limit.
+func TestOneDeadlineForRoleAndCall(t *testing.T) {
+	var calls []call
+	var deadline time.Time
+	r := NewRunner("aws", 0, time.Hour, nil).WithExec(func(ctx context.Context, bin string, argv, env []string) ([]byte, []byte, int, error) {
+		if argv[0] == "sts" && argv[1] == "assume-role" {
+			time.Sleep(30 * time.Millisecond) // a slow assume-role
+		} else {
+			deadline, _ = ctx.Deadline()
+		}
+		return fakeAWS(t, &calls, func([]string) ([]byte, []byte, int, error) { return []byte(`{}`), nil, 0, nil })(ctx, bin, argv, env)
+	})
+	c, _ := Parse("ecs", "describe-services", []string{"--cluster", "main"})
+	start := time.Now()
+	if _, err := r.CallWithLimits(context.Background(), Creds{AccessKeyID: "AKIAX", SecretAccessKey: "s"},
+		Target{Region: "us-east-1", RoleARN: "arn:aws:iam::123456789012:role/r"}, c, 0, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if deadline.IsZero() || deadline.After(start.Add(time.Hour+10*time.Millisecond)) {
+		t.Errorf("the call's deadline is %v after the start: assuming the role did not count against the limit", deadline.Sub(start))
+	}
+}
