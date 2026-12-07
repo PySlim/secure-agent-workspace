@@ -3,6 +3,10 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+
+## [0.4.0-rc7] — 2026-12-07 (release candidate)
+Native Windows with Podman 6.2+, AWS calls that are not cut at 10 s, and a guided `ws reconcile` for operations whose result is unknown. Upgrading from rc6: `ws upgrade` (new executor and workspace images; it asks before recreating workspaces in use). On Windows with a `podman machine` created by Podman 6.1 or earlier, `ws doctor` says how to recreate it.
+
 Found testing on **Windows Server 2025** (build 26100, the base of Windows 11 24H2) on a cloud VM with nested virtualization, and in a report from a user on **Windows 11** ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Through **WSL2 + Ubuntu 24.04** the whole quick start works: install, `ws doctor`, `ws init`, `ws start`, `ws project add`, `ws claude` and a pull request prepared by the agent.
 ### Added
 - `ws reconcile [ID]`: settling an operation whose result is unknown (`indeterminate`) is now guided. Without an id it lists them; with one (its first 8 characters are enough) it shows the operation and the **executor checks what happened**: in the database for PostgreSQL, and now in **CloudTrail for AWS** (each operation runs in its own role session, `secex-<id>`, looked up with the connection's read role). A conclusive check is confirmed with `y`. Otherwise it prints how to check by hand and asks what you found, a one-line note and the typed phrase (attested). Before, the operator had to find the operation, check AWS by hand, pass `--applied|--not-applied`, `--evidence` and `--attest` (a first attempt without it failed with HTTP 503) and read raw JSON.

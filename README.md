@@ -2,7 +2,7 @@
 
 **Let Claude Code work on its own, without giving it your passwords or your machine.**
 
-> **Prerelease (`ws` 0.4.0-rc6). Not audited by a third party, not production-ready.** Read [Known limitations](#known-limitations) and use throwaway databases and test accounts.
+> **Prerelease (`ws` 0.4.0-rc7). Not audited by a third party, not production-ready.** Read [Known limitations](#known-limitations) and use throwaway databases and test accounts.
 
 Running an AI coding agent without permission prompts is fast, but whatever it runs, and any prompt injection that steers it, then has your shell, your SSH keys, your cloud credentials and your database passwords. `ws` gives each project its own sandbox instead:
 
@@ -24,7 +24,7 @@ Running an AI coding agent without permission prompts is fast, but whatever it r
 
 ```
 # Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
-curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.sh | WS_VERSION=0.4.0-rc6 sh
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.sh | WS_VERSION=0.4.0-rc7 sh
 export PATH="$HOME/.local/bin:$PATH"   # if the installer says ~/.local/bin is not in your PATH (Ubuntu adds it at your next login)
 ws doctor        # checks Podman, ids, disk…
 ws init          # a few questions, then it pulls the public images
@@ -41,8 +41,8 @@ Claude Code is Anthropic's software and is not shipped in the images: `ws claude
 Install the binary from a GitHub release (it checks the download against the release's `SHA256SUMS`). There are only prereleases so far, which GitHub's `latest` links skip, so name the version:
 
 ```
-curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.sh | WS_VERSION=0.4.0-rc6 sh      # Linux, macOS
-$env:WS_VERSION='0.4.0-rc6'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.ps1 | iex   # native Windows: Podman 6.2 or later
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.sh | WS_VERSION=0.4.0-rc7 sh      # Linux, macOS
+$env:WS_VERSION='0.4.0-rc7'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.ps1 | iex   # native Windows: Podman 6.2 or later
 ```
 The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
 
@@ -160,7 +160,7 @@ secure-exec-admin db-operations approve <operation-id>                        # 
 
 ```
 go build -o ~/.local/bin/ws ./cmd/ws && ws build all       # ws and its images from a clone
-install/release-ws.sh 0.4.0-rc6 [--push]               # ws release: binaries for 6 OS/arch, images, SHA256SUMS
+install/release-ws.sh 0.4.0-rc7 [--push]               # ws release: binaries for 6 OS/arch, images, SHA256SUMS
 install/dist.sh 0.3.0-rc3 dist001-out                 # reproducible release package (needs the Go toolchain named in go.mod)
 go vet ./... && go test -mod=vendor -count=1 ./...
 test/dist001/run-local.sh dist001-out/*.tar.gz        # installer tests on a throwaway root (no privileges, no real systemd)
