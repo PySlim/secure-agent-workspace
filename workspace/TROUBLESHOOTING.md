@@ -126,7 +126,7 @@ A JSON answer with `"Account"` means AWS works. Otherwise the error code names t
 | `credential_unavailable` | The executor has no secret key for the connection | `ws conn rm ALIAS`, then `ws project add` again |
 | `assume_role_failed` | The executor's IAM user could not assume the connection's role. The message carries AWS's reason: a wrong or deactivated access key, a wrong role ARN, or a role whose trust policy does not allow that user | Check the key in IAM and the role (`examples/aws-iam`); then `ws conn rm ALIAS` and `ws project add` again |
 | `aws_unavailable` | The executor could not run the AWS CLI | `ws logs executor`; `ws restart`. After changing networks (Wi-Fi), Podman's DNS may be down: `ws stop`, `ws start`, and reboot if it persists |
-| `aws_timeout` | The call took too long | Narrow it (`--max-items`, filters, time windows) |
+| `aws_timeout` | The call took longer than the connection allows (30 s by default, at most 60 s) | Narrow a read (`--max-items`, filters, time windows). A write that timed out is **indeterminate**: check in CloudTrail (session `secex-<operation id>`) before reconciling it |
 | `aws_operation_forbidden` | By design: the operation returns secrets, or is a write outside the connection's list | Nothing to fix; writes go through `secure-exec aws change prepare` |
 
 When `ws project add` adds an AWS connection it runs this same `sts get-caller-identity` test: `✓ ALIAS` means it
