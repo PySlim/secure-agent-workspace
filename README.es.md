@@ -2,7 +2,7 @@
 
 **Deja que Claude Code trabaje solo, sin darle tus contraseñas ni tu máquina.**
 
-> **Prerelease (`ws` 0.4.0-rc6; instalación de sistema 0.3.0-rc3). Sin auditoría externa, no apto para producción.** Use bases de datos y cuentas de prueba.
+> **Prerelease (`ws` 0.4.0-rc7; instalación de sistema 0.3.0-rc3). Sin auditoría externa, no apto para producción.** Use bases de datos y cuentas de prueba.
 
 Ejecutar un agente de IA sin diálogos de permisos es rápido, pero lo que ejecute (y cualquier inyección de prompt que lo dirija) tiene entonces tu shell, tus claves SSH, tus credenciales de la nube y las contraseñas de tus bases de datos. `ws` da a cada proyecto su propio espacio aislado:
 
