@@ -18,9 +18,9 @@ Running an AI coding agent without permission prompts is fast, but whatever it r
 
 ## Quick start
 
-**Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. macOS and Windows (with a `podman machine`) builds exist but have **not been tested on real machines yet**.
+**Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. On Windows, use WSL2 (below). A macOS build (with a `podman machine`) exists but has **not been tested on a real machine yet**.
 
-**On Windows (experimental):** use **WSL2 with Ubuntu 24.04** (`wsl --install -d Ubuntu-24.04`) and follow the Linux steps below inside it; that is the path most likely to work today. The native PowerShell install with a `podman machine` is untested. If you try either, please report what happens in [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
+**On Windows:** use **WSL2 with Ubuntu 24.04** (`wsl --install -d Ubuntu-24.04`) and follow the Linux steps below inside it, from your Linux home (`cd ~`), not from `/mnt/c`. Tested end to end on Windows Server 2025 (the base of Windows 11 24H2). Installing WSL needs administrator rights: without them, ask your IT team to enable it. On a clean machine the first `wsl --install` may only install WSL itself: after the reboot it asks for, run it again if Ubuntu is not there yet. WSL cannot open a browser for `gh auth login`: open https://github.com/login/device in Windows and type the code it shows. **Native Windows (PowerShell with a `podman machine`) does not work yet:** that machine cannot apply the memory and process limits every workspace gets, and `ws doctor` says so. Reports from other setups (Windows 11 Home, ARM64, Docker Desktop installed…) are welcome in [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
 
 ```
 # Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
@@ -42,7 +42,7 @@ Install the binary from a GitHub release (it checks the download against the rel
 
 ```
 curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.sh | WS_VERSION=0.4.0-rc6 sh      # Linux, macOS
-$env:WS_VERSION='0.4.0-rc6'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.ps1 | iex   # Windows (PowerShell)
+$env:WS_VERSION='0.4.0-rc6'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc6/install.ps1 | iex   # native Windows: not working yet, use WSL2
 ```
 The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
 
@@ -149,7 +149,7 @@ secure-exec-admin db-operations approve <operation-id>                        # 
 
 - **R1**: agent identities with administrative privileges defeat the model (see above).
 - Prerelease; no external security audit; artifacts unsigned.
-- `ws`: tested on Linux amd64 only (on Windows, WSL2 + Ubuntu 24.04 is the recommended, still untested, path: [#9](https://github.com/PySlim/secure-agent-workspace/issues/9)); `install.ps1`, the Windows console and Windows paths in volume mounts are untested; binaries are unsigned (Windows SmartScreen will warn).
+- `ws`: tested on Linux amd64 and on Windows Server 2025 through WSL2 + Ubuntu 24.04 ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Native Windows does not work yet: the rootless `podman machine` on WSL has no cgroup controllers, so the workspaces' memory and process limits cannot be applied (`ws doctor` fails with that reason). Binaries are unsigned (Windows SmartScreen will warn).
 - System install: linux/amd64 only. The clean-install acceptance on a second Linux machine (VM with real systemd) is **still pending**; see [docs/distribucion/VM-VALIDATION.md](docs/distribucion/VM-VALIDATION.md).
 - Oracle is read-only. PostgreSQL has no DDL. Brevo writes are limited to templates.
 - Most operational documentation and CLI messages are in Spanish; English translations are welcome contributions.

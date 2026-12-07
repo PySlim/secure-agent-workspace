@@ -128,3 +128,40 @@ func TestToolHint(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorCgroupControllers(t *testing.T) {
+	withCtl := func(manager, ctl string) string {
+		return strings.Replace(goodInfo, `"cgroupVersion":"v2",`,
+			`"cgroupVersion":"v2","cgroupManager":"`+manager+`","cgroupControllers":`+ctl+`,`, 1)
+	}
+	running := `[{"Name":"podman-machine-default","State":"running"}]`
+	for _, c := range []struct {
+		name, goos, info string
+		level            Level
+		fix              string
+	}{
+		{"systemd delegation", "linux", withCtl("systemd", `["cpu","memory","pids"]`), OK, ""},
+		{"not reported", "linux", goodInfo, OK, ""},
+		{"no delegation on linux", "linux", withCtl("cgroupfs", `["cpu"]`), Fail, "rootlesscontaine.rs"},
+		// the rootless podman machine on WSL (Podman 5.8): cgroupfs and no controllers at all
+		{"podman machine on WSL", "windows", withCtl("cgroupfs", `[]`), Fail, "WSL2"},
+	} {
+		rt := fakeRuntime{"info --format json": c.info, "machine inspect": running}
+		var got *Check
+		for _, ch := range Doctor(Host{GOOS: c.goos, LookPath: lookAll, RT: rt}) {
+			if ch.Name == "cgroups" {
+				ch := ch
+				got = &ch
+			}
+		}
+		if got == nil {
+			t.Fatalf("%s: no cgroups line", c.name)
+		}
+		if got.Level != c.level || !strings.Contains(got.Fix, c.fix) {
+			t.Errorf("%s: %+v", c.name, *got)
+		}
+		if c.level == Fail && (!strings.Contains(got.Detail, "memory") || !strings.Contains(got.Detail, "cgroupfs")) {
+			t.Errorf("%s: the detail names what is missing and the manager: %q", c.name, got.Detail)
+		}
+	}
+}
