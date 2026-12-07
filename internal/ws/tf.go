@@ -214,7 +214,7 @@ func (t *TF) Apply(id string) error {
 	case "failed":
 		return errors.New("the apply failed before changing anything; recorded as not applied")
 	}
-	return fmt.Errorf("the apply failed AFTER it started changing resources: recorded as INDETERMINATE. Check the state in AWS (CloudTrail: session secex-%s) and reconcile it with «ws admin db-operations reconcile %s …»", id, id)
+	return fmt.Errorf("the apply failed AFTER it started changing resources: recorded as INDETERMINATE. Check the state in AWS (CloudTrail: session secex-%s) and reconcile it with «ws reconcile %s»", id, id[:8])
 }
 
 // workDir escribe el código en DIR/src y crea DIR/out, y los entrega al uid del contenedor (1000 con --uidmap 0:1:65536).

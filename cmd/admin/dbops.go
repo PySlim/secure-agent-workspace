@@ -149,11 +149,17 @@ func dbOpsMain(a []string) {
 			dbOpsUsage()
 		}
 		dbApprove(validID(a[1]))
+	case "to-reconcile":
+		printToReconcile()
 	case "reconcile":
-		if len(a) < 3 {
-			dbOpsUsage()
+		switch {
+		case len(a) == 1:
+			printToReconcile()
+		case len(a) == 2:
+			guidedReconcile(resolveID(a[1]))
+		default:
+			dbReconcile(validID(a[1]), a[2:])
 		}
-		dbReconcile(validID(a[1]), a[2:])
 	default:
 		dbOpsUsage()
 	}
@@ -291,7 +297,7 @@ func dbReconcile(id string, args []string) {
 		res = "applied"
 	}
 	want := "reconcile " + id[:8] + " " + res
-	fmt.Fprintf(stdout, "\nYou state that you CHECKED in the database that the change %s applied.\nTo confirm, type exactly: %s\n> ", map[string]string{"applied": "WAS", "not_applied": "was NOT"}[res], want)
+	fmt.Fprintf(stdout, "\nYou state that you CHECKED in %s that the change %s applied.\nTo confirm, type exactly: %s\n> ", where(d), map[string]string{"applied": "WAS", "not_applied": "was NOT"}[res], want)
 	line, err := bufio.NewReader(stdin).ReadString('\n')
 	if err != nil && line == "" {
 		fatal(1, "no confirmation: not reconciled")

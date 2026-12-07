@@ -38,6 +38,15 @@ var (
 		}
 		return x.Decide("reject", id)
 	})
+	runReconcile = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error {
+		switch len(args) {
+		case 0:
+			return x.Reconcile("")
+		case 1:
+			return x.Reconcile(args[0])
+		}
+		return errors.New("usage: ws reconcile [ID]")
+	})
 	runAdmin = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error { return x.Admin(args...) })
 	runCtl   = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error { return x.Ctl(args...) })
 	runConn  = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error {

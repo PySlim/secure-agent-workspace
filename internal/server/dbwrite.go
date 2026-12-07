@@ -85,6 +85,7 @@ func (s *Server) registerDBAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/v1/db-operations/{id}/approve", s.dbAdmApprove)
 	mux.HandleFunc("POST /admin/v1/db-operations/{id}/reject", s.dbAdmReject)
 	mux.HandleFunc("POST /admin/v1/db-operations/{id}/reconcile", s.dbAdmReconcile)
+	mux.HandleFunc("POST /admin/v1/db-operations/{id}/verify", s.dbAdmVerify)
 	mux.HandleFunc("POST /admin/v1/db-operations/{id}/tf-session", s.tfPlanSession)
 	mux.HandleFunc("POST /admin/v1/db-operations/{id}/tf-finish", s.tfFinish)
 }
@@ -821,28 +822,19 @@ func (s *Server) dbAdmReconcile(w http.ResponseWriter, r *http.Request) {
 		fail(w, code, tag+": "+msg)
 	}
 	verification := ops.VerifRemote
-	var pr connector.Proof
-	var verr error
-	c, cok := s.conns.ByID(rec.ConnectionID)
-	if !cok || !c.Enabled || len(rec.Payload) == 0 || c.Engine != rec.Connector || (c.Engine != connections.Postgres && c.Engine != connections.AWS) {
-		verr = errors.New("sin conexión o contenido para verificar")
-	} else if c.Engine == connections.AWS {
-		pr, verr = s.aws.Verify(contextBackground(), connector.Target{ID: c.ID, Alias: c.Alias}, s.connWriteSecret(c), connector.Evidence{Kind: rec.Kind, Body: json.RawMessage(rec.Payload)})
-	} else {
-		pr, verr = s.pg.Verify(contextBackground(), connector.Target{ID: c.ID, Alias: c.Alias}, s.connWriteSecret(c), connector.Evidence{Kind: rec.Kind, Body: json.RawMessage(rec.Payload)})
-	}
+	pr, verr := s.dbVerify(rec)
 	switch {
 	case verr == nil && pr.State != connector.ProofInconclusive:
 		if (pr.State == connector.ProofApplied) != (req.Resolution == ops.ResApplied) {
-			deny(409, "evidence_conflict", "lo declarado contradice lo comprobado en la base de datos ("+pr.Note+"); revise y declare lo que realmente ocurrió")
+			deny(409, "evidence_conflict", "what you state contradicts what the check found ("+pr.Note+"); review it and state what really happened")
 			return
 		}
 	case !req.Attest:
-		why := "no se pudo verificar en la base de datos"
+		why := "the outcome could not be checked"
 		if verr == nil {
-			why = "la comprobación no es concluyente: " + pr.Note
+			why = "the check is not conclusive: " + pr.Note
 		}
-		deny(503, "verification_unavailable", why+". Reintente, o declare bajo su responsabilidad con --attest")
+		deny(503, "verification_unavailable", why+". Try again later, or state it on your own responsibility (--attest)")
 		return
 	default:
 		verification = ops.VerifAttested
@@ -870,3 +862,50 @@ func (s *Server) dbAdmReconcile(w http.ResponseWriter, r *http.Request) {
 }
 
 func contextBackground() context.Context { return context.Background() }
+
+// dbVerify checks, read-only, what an indeterminate operation did: in the database (PostgreSQL) or in CloudTrail
+// (AWS, with the connection's read role). Other engines, or a connection that is gone or disabled, cannot be checked.
+func (s *Server) dbVerify(rec dbops.Record) (connector.Proof, error) {
+	c, ok := s.conns.ByID(rec.ConnectionID)
+	if !ok || !c.Enabled || len(rec.Payload) == 0 || c.Engine != rec.Connector || (c.Engine != connections.Postgres && c.Engine != connections.AWS) {
+		return connector.Proof{}, errors.New("no connection or content to check")
+	}
+	ev := connector.Evidence{Kind: rec.Kind, Body: json.RawMessage(rec.Payload), OpID: rec.ID, From: rec.CreatedAt, To: rec.ExpiresAt}
+	if rec.ApprovedAt != nil {
+		ev.From = *rec.ApprovedAt
+	}
+	if rec.FinishedAt != nil {
+		ev.To = *rec.FinishedAt
+	}
+	tg := connector.Target{ID: c.ID, Alias: c.Alias}
+	if c.Engine == connections.AWS {
+		return s.aws.Verify(contextBackground(), tg, s.connSecret(c), ev)
+	}
+	return s.pg.Verify(contextBackground(), tg, s.connWriteSecret(c), ev)
+}
+
+// dbAdmVerify tells the operator what the check finds before they reconcile (it changes nothing): «applied»,
+// «not_applied» or «inconclusive», with a note that can serve as the evidence.
+func (s *Server) dbAdmVerify(w http.ResponseWriter, r *http.Request) {
+	ap, ok := s.approver(w, r, "db.verify")
+	if !ok {
+		return
+	}
+	rec, ok := s.dbAdmRecord(w, r, ap, "db.verify")
+	if !ok {
+		return
+	}
+	if rec.State != dbops.Indeterminate || rec.Reconciled != nil {
+		fail(w, 409, "not_indeterminate: only an indeterminate operation that is not reconciled yet can be checked")
+		return
+	}
+	pr, err := s.dbVerify(rec)
+	if err != nil {
+		pr = connector.Proof{State: connector.ProofInconclusive, Note: err.Error()}
+	}
+	e := dbEvent("db.verify", "ok", rec)
+	e.HTTPStatus, e.Resolution = 200, pr.State
+	ap.fill(&e)
+	s.emit(e)
+	jsonReply(w, 200, map[string]any{"opId": rec.ID, "state": pr.State, "note": pr.Note})
+}
