@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -35,6 +36,94 @@ func (x *Executor) InExecutor(args ...string) error {
 // Admin runs secure-exec-admin (approvals) as the executor's root, which only the host reaches.
 func (x *Executor) Admin(args ...string) error {
 	return x.InExecutor(append([]string{"secure-exec-admin"}, args...)...)
+}
+
+// adminSocket is where the executor listens for approvals (cmd/executor and cmd/admin use the same path).
+const adminSocket = "/run/secure-executor-admin/admin.sock"
+
+// NoApprovalChannel explains why the executor has no approval socket. It opens it only when some agent may prepare
+// writes, so a fresh install (no project, or projects with read-only permissions) has none: nothing can be pending.
+const NoApprovalChannel = "no agent can prepare writes yet, so nothing waits for approval (the executor opens its " +
+	"approval channel once a project has write permissions; if one already has them, see «ws logs executor»)"
+
+// HasApprovalChannel reports whether the executor has its approval socket open.
+func (x *Executor) HasApprovalChannel() bool {
+	return hasApprovalChannel(x.RT, x.Cfg.ExecutorContainer())
+}
+
+func hasApprovalChannel(rt Runtime, container string) bool {
+	_, err := rt.Output("exec", container, "test", "-S", adminSocket)
+	return err == nil
+}
+
+// Pending lists the operations waiting for approval; without an approval channel it says why there are none
+// instead of failing on the missing socket.
+func (x *Executor) Pending() error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		fmt.Fprintln(x.Out, "No pending operations: "+NoApprovalChannel+".")
+		return nil
+	}
+	if err := x.Admin("db-operations", "list", "--state", "pending"); err != nil {
+		return err
+	}
+	if n := countToReconcile(x.RT, x.Cfg.ExecutorContainer()); n > 0 {
+		fmt.Fprintf(x.Out, "\n%d operation(s) have an UNKNOWN result (they may or may not have been applied): «ws reconcile»\n", n)
+	}
+	return nil
+}
+
+// countToReconcile is how many operations have an unknown result and are not reconciled yet (0 if it cannot tell).
+func countToReconcile(rt Runtime, container string) int {
+	out, err := rt.Output("exec", container, "secure-exec-admin", "db-operations", "list", "--state", "indeterminate")
+	if err != nil {
+		return 0
+	}
+	var l struct {
+		Operations []struct {
+			Reconcile bool `json:"reconcileRequired"`
+		} `json:"operations"`
+	}
+	if json.Unmarshal([]byte(out), &l) != nil {
+		return 0
+	}
+	n := 0
+	for _, o := range l.Operations {
+		if o.Reconcile {
+			n++
+		}
+	}
+	return n
+}
+
+// Reconcile settles operations whose result is unknown: without an id it lists them; with one (or its first 8
+// characters) the executor checks what happened (database or CloudTrail) and the operator confirms or states it.
+func (x *Executor) Reconcile(id string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		fmt.Fprintln(x.Out, "Nothing to reconcile: "+NoApprovalChannel+".")
+		return nil
+	}
+	args := []string{"exec", "-it", "-e", "SECEX_RECONCILE_CMD=ws reconcile", x.Cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "reconcile"}
+	if id != "" {
+		args = append(args, id)
+	}
+	return x.RT.Interactive(args...)
+}
+
+// Decide approves or rejects an operation; without an approval channel there is nothing to decide on.
+func (x *Executor) Decide(verb, id string) error {
+	if err := x.requireExecutor(); err != nil {
+		return err
+	}
+	if !x.HasApprovalChannel() {
+		return fmt.Errorf("no operation %s to %s: %s", id, verb, NoApprovalChannel)
+	}
+	return x.Admin("db-operations", verb, id)
 }
 
 // Ctl runs secure-executor-ctl (configuration) in the executor.
@@ -140,5 +229,5 @@ func (x *Executor) CheckWorkspace() error {
 	if ContainerState(x.RT, name) != "running" {
 		return fmt.Errorf("%s is not running (ws claude %s or ws shell %s starts it)", name, x.Project.Name, x.Project.Name)
 	}
-	return x.RT.Interactive("exec", "--user", x.wsUser(), "--workdir", "/workspace", name, "sh", "-c", checkScript)
+	return x.RT.Interactive("exec", "--workdir", "/workspace", name, "sh", "-c", checkScript)
 }

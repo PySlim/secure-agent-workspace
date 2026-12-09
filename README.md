@@ -2,7 +2,7 @@
 
 **Let Claude Code work on its own, without giving it your passwords or your machine.**
 
-> **Prerelease (`ws` 0.4.0-rc5). Not audited by a third party, not production-ready.** Read [Known limitations](#known-limitations) and use throwaway databases and test accounts.
+> **Prerelease (`ws` 0.4.0-rc7). Not audited by a third party, not production-ready.** Read [Known limitations](#known-limitations) and use throwaway databases and test accounts.
 
 Running an AI coding agent without permission prompts is fast, but whatever it runs, and any prompt injection that steers it, then has your shell, your SSH keys, your cloud credentials and your database passwords. `ws` gives each project its own sandbox instead:
 
@@ -18,11 +18,14 @@ Running an AI coding agent without permission prompts is fast, but whatever it r
 
 ## Quick start
 
-**Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. macOS and Windows (with a `podman machine`) builds exist but have **not been tested on real machines yet**.
+**Requirements:** Linux amd64 with **Podman 4 or later** working rootless (a 65536-id range in `/etc/subuid` and `/etc/subgid`; `ws doctor` checks it and says how to fix what is missing). On **Ubuntu that means 24.04 or later**: 22.04 ships Podman 3.4, which does not work. Arch, Manjaro and Fedora ship a recent Podman. On Windows, use WSL2 (below). A macOS build (with a `podman machine`) exists but has **not been tested on a real machine yet**.
+
+**On Windows:** use **WSL2 with Ubuntu 24.04** (`wsl --install -d Ubuntu-24.04`) and follow the Linux steps below inside it, from your Linux home (`cd ~`), not from `/mnt/c`. Tested end to end on Windows Server 2025 (the base of Windows 11 24H2). Installing WSL needs administrator rights: without them, ask your IT team to enable it. On a clean machine the first `wsl --install` may only install WSL itself: after the reboot it asks for, run it again if Ubuntu is not there yet. WSL cannot open a browser for `gh auth login`: open https://github.com/login/device in Windows and type the code it shows. **Native Windows (PowerShell with a `podman machine`) works with Podman 6.2 or later**, on a machine *created* by it: machines created by Podman 6.1 or earlier cannot apply the memory and process limits every workspace gets, updating Podman does not change them, and `ws doctor` says to recreate the machine (`podman machine rm`, `podman machine init`). Tested on Windows Server 2025 with Podman 6.2.1 up to `ws project add` and `ws check`. Reports from other setups (Windows 11 Home, ARM64, Docker Desktop installed…) are welcome in [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
 
 ```
 # Ubuntu 24.04: sudo apt install -y podman crun uidmap git curl
-curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.sh | WS_VERSION=0.4.0-rc7 sh
+export PATH="$HOME/.local/bin:$PATH"   # if the installer says ~/.local/bin is not in your PATH (Ubuntu adds it at your next login)
 ws doctor        # checks Podman, ids, disk…
 ws init          # a few questions, then it pulls the public images
 ws start         # the executor and the egress proxy
@@ -38,8 +41,8 @@ Claude Code is Anthropic's software and is not shipped in the images: `ws claude
 Install the binary from a GitHub release (it checks the download against the release's `SHA256SUMS`). There are only prereleases so far, which GitHub's `latest` links skip, so name the version:
 
 ```
-curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.sh | WS_VERSION=0.4.0-rc5 sh      # Linux, macOS
-$env:WS_VERSION='0.4.0-rc5'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc5/install.ps1 | iex   # Windows (PowerShell)
+curl -fsSL https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.sh | WS_VERSION=0.4.0-rc7 sh      # Linux, macOS
+$env:WS_VERSION='0.4.0-rc7'; irm https://github.com/PySlim/secure-agent-workspace/releases/download/v0.4.0-rc7/install.ps1 | iex   # native Windows: Podman 6.2 or later
 ```
 The container images are public on ghcr.io (`ghcr.io/pyslim/secure-agent-workspace*`) and pinned by digest in each binary: no registry login is needed. Claude Code is not in them: it is Anthropic's software, and `ws claude` installs it from npm (`@anthropic-ai/claude-code`) the first time it opens each project; its use is subject to Anthropic's terms.
 
@@ -52,6 +55,7 @@ ws start                                  # executor and egress proxy
 ws manifest init && ws project add --file .claude-ws.yaml    # one workspace per project (from the repo's clone)
 ws claude NAME                            # Claude Code inside the project's workspace
 ws pending | ws approve ID | ws reject ID # approve the agent's writes from the host
+ws reconcile [ID]                         # a write with an unknown result: the executor checks, you confirm
 ```
 To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
 `ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
@@ -146,7 +150,7 @@ secure-exec-admin db-operations approve <operation-id>                        # 
 
 - **R1**: agent identities with administrative privileges defeat the model (see above).
 - Prerelease; no external security audit; artifacts unsigned.
-- `ws`: tested on Linux amd64 only; `install.ps1`, the Windows console and Windows paths in volume mounts are untested; binaries are unsigned (Windows SmartScreen will warn).
+- `ws`: tested on Linux amd64 and on Windows Server 2025 through WSL2 + Ubuntu 24.04 ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Native Windows works with a `podman machine` created by Podman 6.2 or later (tested on Windows Server 2025 with Podman 6.2.1); one created by 6.1 or earlier has no cgroup controllers, so the workspaces' memory and process limits cannot be applied (`ws doctor` fails and says to recreate it). Binaries are unsigned (Windows SmartScreen will warn).
 - System install: linux/amd64 only. The clean-install acceptance on a second Linux machine (VM with real systemd) is **still pending**; see [docs/distribucion/VM-VALIDATION.md](docs/distribucion/VM-VALIDATION.md).
 - Oracle is read-only. PostgreSQL has no DDL. Brevo writes are limited to templates.
 - Most operational documentation and CLI messages are in Spanish; English translations are welcome contributions.
@@ -156,7 +160,7 @@ secure-exec-admin db-operations approve <operation-id>                        # 
 
 ```
 go build -o ~/.local/bin/ws ./cmd/ws && ws build all       # ws and its images from a clone
-install/release-ws.sh 0.4.0-rc5 [--push]               # ws release: binaries for 6 OS/arch, images, SHA256SUMS
+install/release-ws.sh 0.4.0-rc7 [--push]               # ws release: binaries for 6 OS/arch, images, SHA256SUMS
 install/dist.sh 0.3.0-rc3 dist001-out                 # reproducible release package (needs the Go toolchain named in go.mod)
 go vet ./... && go test -mod=vendor -count=1 ./...
 test/dist001/run-local.sh dist001-out/*.tar.gz        # installer tests on a throwaway root (no privileges, no real systemd)

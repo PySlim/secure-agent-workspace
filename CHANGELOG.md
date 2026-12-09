@@ -3,7 +3,37 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+
+## [0.4.0-rc7] — 2026-12-07 (release candidate)
+Native Windows with Podman 6.2+, AWS calls that are not cut at 10 s, and a guided `ws reconcile` for operations whose result is unknown. Upgrading from rc6: `ws upgrade` (new executor and workspace images; it asks before recreating workspaces in use). On Windows with a `podman machine` created by Podman 6.1 or earlier, `ws doctor` says how to recreate it.
+
+Found testing on **Windows Server 2025** (build 26100, the base of Windows 11 24H2) on a cloud VM with nested virtualization, and in a report from a user on **Windows 11** ([#9](https://github.com/PySlim/secure-agent-workspace/issues/9)). Through **WSL2 + Ubuntu 24.04** the whole quick start works: install, `ws doctor`, `ws init`, `ws start`, `ws project add`, `ws claude` and a pull request prepared by the agent.
+### Added
+- `ws reconcile [ID]`: settling an operation whose result is unknown (`indeterminate`) is now guided. Without an id it lists them; with one (its first 8 characters are enough) it shows the operation and the **executor checks what happened**: in the database for PostgreSQL, and now in **CloudTrail for AWS** (each operation runs in its own role session, `secex-<id>`, looked up with the connection's read role). A conclusive check is confirmed with `y`. Otherwise it prints how to check by hand and asks what you found, a one-line note and the typed phrase (attested). Before, the operator had to find the operation, check AWS by hand, pass `--applied|--not-applied`, `--evidence` and `--attest` (a first attempt without it failed with HTTP 503) and read raw JSON.
+- The agent is told the exact command to give the user for an operation with an unknown result (`ws reconcile 9676e9ac`), in the CLI output and in its `aws` and `db` skills; `ws status` and `ws pending` show how many are waiting.
+### Fixed
+- `secure-exec-admin db-operations reconcile` asked to confirm a check «in the database» for AWS operations; the server's answers on reconciling are in English.
+- `ws doctor` said «cgroups v2: ok» where podman cannot apply memory and process limits, and `ws project add` then failed with `crun: open memory.max … No such file or directory`. It now reads the controllers podman can use and fails if `memory` or `pids` is missing, naming the cgroup manager and how to fix it. This is the case of the rootless `podman machine` on WSL (created by Podman 5.8: cgroupfs, no controllers).
 ### Changed
+- AWS connections have their own time limit per call: **30 s by default, up to 60 s** (`statement_timeout_ms`); it was the 10 s of an SQL statement. One AWS call starts the AWS CLI, assumes the connection's role and makes the call, all through the egress proxy: an `ssm send-command` ended at 10 s with `aws_timeout`, so the write was left indeterminate and had to be reconciled by hand. The limit now bounds assuming the role and the call together. SQL connections keep their 10 s cap. Existing AWS connections without an explicit limit get 30 s when the executor is updated. Needs the new executor image.
+- **Native Windows works with Podman 6.2 or later.** A `podman machine` created by Podman 6.2+ runs under WSL's own systemd, which delegates the `cpu`, `io`, `memory` and `pids` controllers to rootless Podman: tested on Windows Server 2025 with Podman 6.2.1 (`ws doctor`, `ws init`, `ws start`, `ws project add`, `ws check`; the workspace gets its 2 GiB and 4096-process limits). Machines created by Podman 6.1 or earlier (5.8 in the first test) keep the old setup without controllers even after updating Podman: `ws doctor` now says to install Podman 6.2+ and recreate the machine, instead of «native Windows is not supported».
+- README: Windows means WSL2 + Ubuntu 24.04 (tested on Windows Server 2025 and, by a user, on Windows 11); work from the Linux home, not `/mnt/c`; installing WSL needs administrator rights and, on a clean machine, a second `wsl --install` after the reboot; `gh auth login` in WSL goes through https://github.com/login/device; native Windows needs Podman 6.2+ (see above).
+
+## [0.4.0-rc6] — 2026-12-04 (release candidate)
+Fixes found by following the quick start on a clean **Ubuntu 24.04** (Podman 4.9.3). On rc5 there, the first project could not store its GitHub token and the agent could not reach the executor. Upgrading from rc5: `ws upgrade` (it pulls the new images and recreates the executor and the proxy; it asks before recreating workspaces in use).
+### Fixed
+- The agent could not reach the executor on Podman 4.9 ("no se pudo conectar con el ejecutor"): `podman exec --user` drops the container's `--group-add` groups there, and that group opens the executor's socket. Commands in a workspace (`ws claude`, `ws shell`, `ws check`, clones, connection tests) now run as the container's own user.
+- `ws project add` could not store a project's first GitHub token on Podman 4.9 (`deleting secret : : no secret data with ID`): `--replace` is passed only when the secret already exists.
+- A new project whose name sorted before an existing one registered the **existing** project's agent identity (the project registry was sorted in place under a pointer to the new project).
+- If `ws project add` failed after registering the agent, running it again left the executor without the new identity: the executor now restarts right after the registration.
+- Agent CLI: with no connections configured, `secure-exec db|aws connections list` printed `servidor HTTP 404`; it now says there are none.
+- `ws pending`, `ws approve` and `ws reject` before any project could write failed with a raw socket error, and `ws status` said `pending approvals: unknown`; they now say that nothing can be pending yet and why.
+### Changed
+- `ws project add` says that preparing the volumes can take minutes (Podman 4.9 copies the image the first time: 3.5 minutes of silence on the test machine).
+- `ws init` proposes a memory limit per workspace of half the memory Podman sees, between 2g and 8g (it was always 8g).
+- `ws doctor` says how to install `git` and `gh` on each system.
+- `ws start` and `ws status` print one line instead of the full list of project steps when there are no projects.
+- README: the `PATH` line after `install.sh`, a Windows note (WSL2 + Ubuntu 24.04, untested; issue #9).
 - README: opens with what `ws` gives and a quick start with clear requirements (Podman 4+, Ubuntu 24.04+); the executor's design follows. Capabilities list AWS and PostgreSQL migrations.
 - `ws doctor` fails (it only warned) with Podman older than 4, and says Ubuntu 22.04 ships 3.4: found installing on a clean 22.04.
 - `install/release-ws.sh` refuses a workspace image that contains Claude Code, and the release notes say how it is installed.

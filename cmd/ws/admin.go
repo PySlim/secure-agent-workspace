@@ -22,21 +22,30 @@ const grantUsage = "grant [PROJECT] ALIAS OPS | revoke [PROJECT] ALIAS OPS   cha
 
 var (
 	runPending = noArgs("pending", func(x *ws.Executor, _ *ws.Projects) error {
-		return x.Admin("db-operations", "list", "--state", "pending")
+		return x.Pending()
 	})
 	runApprove = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error {
 		id, err := oneID("approve", args)
 		if err != nil {
 			return err
 		}
-		return x.Admin("db-operations", "approve", id)
+		return x.Decide("approve", id)
 	})
 	runReject = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error {
 		id, err := oneID("reject", args)
 		if err != nil {
 			return err
 		}
-		return x.Admin("db-operations", "reject", id)
+		return x.Decide("reject", id)
+	})
+	runReconcile = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error {
+		switch len(args) {
+		case 0:
+			return x.Reconcile("")
+		case 1:
+			return x.Reconcile(args[0])
+		}
+		return errors.New("usage: ws reconcile [ID]")
 	})
 	runAdmin = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error { return x.Admin(args...) })
 	runCtl   = withExecutor(func(x *ws.Executor, _ *ws.Projects, args []string) error { return x.Ctl(args...) })

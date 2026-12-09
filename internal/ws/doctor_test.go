@@ -115,6 +115,59 @@ func TestDoctorOldPodmanFails(t *testing.T) {
 	}
 }
 
+func TestToolHint(t *testing.T) {
+	for _, c := range []struct{ goos, bin, want string }{
+		{"linux", "gh", "sudo apt install gh, sudo dnf install gh, sudo pacman -S github-cli"},
+		{"linux", "git", "sudo pacman -S git)"},
+		{"darwin", "gh", "brew install gh"},
+		{"windows", "gh", "winget install GitHub.cli"},
+		{"windows", "git", "winget install Git.Git"},
+	} {
+		if got := (Host{GOOS: c.goos}).toolHint(c.bin); !strings.Contains(got, c.want) {
+			t.Errorf("%s %s: %q, want it to contain %q", c.goos, c.bin, got, c.want)
+		}
+	}
+}
+
+func TestDoctorCgroupControllers(t *testing.T) {
+	withCtl := func(manager, ctl string) string {
+		return strings.Replace(goodInfo, `"cgroupVersion":"v2",`,
+			`"cgroupVersion":"v2","cgroupManager":"`+manager+`","cgroupControllers":`+ctl+`,`, 1)
+	}
+	running := `[{"Name":"podman-machine-default","State":"running"}]`
+	for _, c := range []struct {
+		name, goos, info string
+		level            Level
+		fix              string
+	}{
+		{"systemd delegation", "linux", withCtl("systemd", `["cpu","memory","pids"]`), OK, ""},
+		{"not reported", "linux", goodInfo, OK, ""},
+		{"no delegation on linux", "linux", withCtl("cgroupfs", `["cpu"]`), Fail, "rootlesscontaine.rs"},
+		// a rootless podman machine on WSL created by Podman 5.8: cgroupfs and no controllers at all
+		{"old podman machine on WSL", "windows", withCtl("cgroupfs", `[]`), Fail, "Podman 6.2 or later, then recreate the machine"},
+		// one created by Podman 6.2.1: WSL's systemd delegates the controllers
+		{"podman machine on WSL, Podman 6.2", "windows", withCtl("systemd", `["cpu","io","memory","pids"]`), OK, ""},
+	} {
+		rt := fakeRuntime{"info --format json": c.info, "machine inspect": running}
+		var got *Check
+		for _, ch := range Doctor(Host{GOOS: c.goos, LookPath: lookAll, RT: rt}) {
+			if ch.Name == "cgroups" {
+				ch := ch
+				got = &ch
+			}
+		}
+		if got == nil {
+			t.Fatalf("%s: no cgroups line", c.name)
+		}
+		if got.Level != c.level || !strings.Contains(got.Fix, c.fix) {
+			t.Errorf("%s: %+v", c.name, *got)
+		}
+		if c.level == Fail && (!strings.Contains(got.Detail, "memory") || !strings.Contains(got.Detail, "cgroupfs")) {
+			t.Errorf("%s: the detail names what is missing and the manager: %q", c.name, got.Detail)
+		}
+	}
+}
+
 func TestDoctorNetworkBackend(t *testing.T) {
 	tests := []struct {
 		name  string

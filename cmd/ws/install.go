@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -106,7 +107,7 @@ func runInit(args []string, stdout, _ io.Writer) error {
 	ask := !yes && isTerminal(os.Stdin)
 	in := bufio.NewReader(os.Stdin)
 	fmt.Fprintln(stdout, "\n== configuration ("+path+")")
-	cfg, err := ws.Init(ws.InitEnv{Path: path, In: in, Out: stdout, Ask: ask, Home: home, GitConfig: gitGlobal})
+	cfg, err := ws.Init(ws.InitEnv{Path: path, In: in, Out: stdout, Ask: ask, Home: home, GitConfig: gitGlobal, MemTotal: podmanMemTotal()})
 	if err != nil {
 		return err
 	}
@@ -140,6 +141,16 @@ func initNext(stdout io.Writer) {
 	fmt.Fprintln(stdout, "\n✓ This machine is set up. «ws init» does not create any project: each project has its own\n"+
 		"  "+ws.ManifestFile+" (its connections and permissions), made once in the project's local clone:\n"+
 		"0. ws manifest init [DIR…]\n   writes "+ws.ManifestFile+" from the clones' «origin»\n"+ws.StartSteps("PROJECT", ws.ManifestFile, "OWNER/REPO"))
+}
+
+// podmanMemTotal is the memory Podman sees (on macOS and Windows, its machine's); 0 if it cannot tell.
+func podmanMemTotal() int64 {
+	out, err := ws.Podman{}.Output("info", "--format", "{{.Host.MemTotal}}")
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return n
 }
 
 func gitGlobal(key string) string {

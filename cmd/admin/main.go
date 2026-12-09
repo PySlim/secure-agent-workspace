@@ -91,9 +91,13 @@ func usage() {
   secure-exec-admin db-operations tf-session ID                  (Terraform: read-role session for the plan)
   secure-exec-admin db-operations tf-approve ID --sha HASH       (Terraform: approves and hands over the deploy session)
   secure-exec-admin db-operations tf-finish ID --result executed|failed|indeterminate [--code C] [--detail D] [--plan-sha S]
+  secure-exec-admin db-operations reconcile [ID]
+                                           (guided: without ID lists what has an unknown result; with ID, or its
+                                            first 8 characters, shows it, lets the executor check it in the
+                                            database or in CloudTrail and records the outcome)
   secure-exec-admin db-operations reconcile ID (--applied | --not-applied) --evidence "NOTE" [--attest]
-                                           (database operations with an indeterminate result; the service
-                                            checks the database before accepting the statement)
+                                           (the same with the statement given as flags; the service checks the
+                                            database or CloudTrail before accepting it)
   secure-exec-admin operations reconcile ID (--applied [--template-id N] | --not-applied)
                                            --evidence "NOTE" [--attest]
                                            (needs a terminal; only for indeterminate operations.

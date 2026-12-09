@@ -130,7 +130,7 @@ Si responde un JSON con `"Account"`, AWS funciona. Si no, el código de error in
 | `credential_unavailable` | El ejecutor no tiene la clave secreta de la conexión | `ws conn rm ALIAS` y luego `ws project add` otra vez |
 | `assume_role_failed` | El usuario IAM del ejecutor no pudo asumir el rol de la conexión. El mensaje trae el motivo de AWS: clave de acceso errónea o desactivada, ARN del rol equivocado o un rol cuya política de confianza no permite a ese usuario | Revisa la clave en IAM y el rol (`examples/aws-iam`); luego `ws conn rm ALIAS` y `ws project add` otra vez |
 | `aws_unavailable` | El ejecutor no pudo ejecutar la AWS CLI | `ws logs executor`; `ws restart`. Tras cambiar de red (wifi) el DNS de Podman puede caerse: `ws stop`, `ws start` y reiniciar el equipo si persiste |
-| `aws_timeout` | La llamada tardó demasiado | Acótala (`--max-items`, filtros, ventanas de tiempo) |
+| `aws_timeout` | La llamada tardó más de lo que permite la conexión (30 s por omisión, 60 s como máximo) | Acota una lectura (`--max-items`, filtros, ventanas de tiempo). Una escritura que agotó el tiempo queda **indeterminada**: compruébala en CloudTrail (sesión `secex-<id de operación>`) antes de conciliarla |
 | `aws_operation_forbidden` | Por diseño: la operación devuelve secretos, o es una escritura fuera de la lista de la conexión | Nada que arreglar; las escrituras van por `secure-exec aws change prepare` |
 
 Cuando `ws project add` da de alta una conexión AWS ejecuta esta misma prueba `sts get-caller-identity`: `✓ ALIAS`
@@ -238,3 +238,26 @@ proxy de salida, y los servicios no tienen internet.
   tu red. `--offline` quita la red a propósito.
 - *the registry refused the push*: inicia sesión en el host con tus credenciales (el error trae el comando para ECR
   y ghcr.io) y reintenta. El agente nunca recibe esas credenciales.
+
+## 7. Una operación tiene un resultado desconocido (`indeterminate`)
+
+Una escritura puede terminar sin que el ejecutor sepa si se aplicó: una conexión a la base de datos que se corta
+justo tras enviar el `COMMIT`, o una llamada a AWS que agota el tiempo (`aws_timeout`). La operación queda entonces
+**indeterminada**: el agente no puede reintentarla ni preparar otra igual, y te dice qué comando ejecutar. `ws status`
+y `ws pending` también la muestran.
+
+```
+ws reconcile             # lista las operaciones con resultado desconocido
+ws reconcile 9676e9ac    # basta con sus 8 primeros caracteres
+```
+
+`ws reconcile ID` muestra qué era la operación y pide al ejecutor que compruebe qué pasó, sin cambiar nada: en la
+**base de datos** (PostgreSQL) o en **CloudTrail** para AWS, donde cada operación tiene su propia sesión de rol
+(`secex-<id de operación>`) y la consulta usa el rol de lectura de la conexión. Si la comprobación es concluyente, la
+confirmas con `y`. CloudTrail puede tardar hasta 15 minutos en mostrar una llamada: justo después de la operación,
+la comprobación te dice cuándo volver a intentarlo.
+
+Si el ejecutor no puede resolverlo (sin permiso para leer CloudTrail, un apply de Terraform, una conexión que ya no
+existe), te explica cómo comprobarlo tú, te pregunta qué encontraste y una nota de una línea, y lo declaras bajo tu
+responsabilidad tecleando `reconcile <id> applied|not_applied`. En ambos casos el resultado queda en la auditoría.
+Después avisa al agente: si no se aplicó, puede preparar la operación de nuevo (una nueva, que se aprueba otra vez).

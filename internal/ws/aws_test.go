@@ -100,7 +100,7 @@ func TestApplyAddsAWSConnection(t *testing.T) {
 		t.Fatal("propuso sin id de clave")
 	}
 	rt = &recRuntime{resp: map[string]string{
-		"exec --user 1001:1001 claude-ws-acme secure-exec aws call --connection acme-aws-qa sts get-caller-identity": `{"Account": "123456789012"}`,
+		"exec claude-ws-acme secure-exec aws call --connection acme-aws-qa sts get-caller-identity": `{"Account": "123456789012"}`,
 	}}
 	x, out = newTestExecutor(rt)
 	x.Cfg.AWSAccessKeyID = "AKIAFAKEKEYID0000001"
@@ -140,7 +140,7 @@ func TestManifestAWSTerraform(t *testing.T) {
 			t.Errorf("%s: %v", bad.want, err)
 		}
 	}
-	rt := &recRuntime{resp: map[string]string{"exec --user 1001:1001 claude-ws-acme secure-exec aws call": `{"Account": "123456789012"}`}}
+	rt := &recRuntime{resp: map[string]string{"exec claude-ws-acme secure-exec aws call": `{"Account": "123456789012"}`}}
 	x, _ := newTestExecutor(rt)
 	x.Cfg.AWSAccessKeyID = "AKIAFAKEKEYID0000001"
 	if err := x.Apply([]Action{{Kind: ActAdd, Alias: conns[0].Alias, Conn: conns[0]}}); err != nil {

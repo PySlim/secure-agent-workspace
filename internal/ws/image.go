@@ -73,7 +73,7 @@ func slicesHasDots(d string) bool {
 }
 
 func (x *Executor) wsGit(dir string, args ...string) (string, error) {
-	return x.RT.Output(append([]string{"exec", "--user", x.wsUser(), x.wsContainer(), "git", "-C", "/workspace/" + dir}, args...)...)
+	return x.RT.Output(append([]string{"exec", x.wsContainer(), "git", "-C", "/workspace/" + dir}, args...)...)
 }
 
 // ResolveCommit finds the commit of ref in the repository dir of the project's (running) workspace.
@@ -106,7 +106,7 @@ func (x *Executor) ExportCommit(dir, sha, dst string) error {
 	pr, pw := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := s.Stream(pw, "exec", "--user", x.wsUser(), x.wsContainer(), "git", "-C", "/workspace/"+dir, "archive", "--format=tar", sha)
+		err := s.Stream(pw, "exec", x.wsContainer(), "git", "-C", "/workspace/"+dir, "archive", "--format=tar", sha)
 		pw.CloseWithError(err)
 		done <- err
 	}()

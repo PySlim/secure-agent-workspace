@@ -89,7 +89,7 @@ func awsMain() {
 	}
 	switch {
 	case len(a) == 2 && a[0] == "connections" && a[1] == "list":
-		b, e := api("GET", "/v1/connections", nil)
+		b, e := listConnections()
 		if e != nil {
 			fatal(e)
 		}

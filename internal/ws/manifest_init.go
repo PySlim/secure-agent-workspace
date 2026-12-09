@@ -78,6 +78,10 @@ func exampleAlias(project, suffix string) string {
 	return project + suffix
 }
 
+// NoProjectsYet is the one-line reminder «ws start» and «ws status» print before the first project; the full steps
+// (StartSteps) are in «ws init» and «ws help».
+const NoProjectsYet = "to add one, run «ws manifest init» in the project's local clone (all the steps: ws help)"
+
 // StartSteps is the one description of how a project starts, after «ws manifest init»: shown by «ws help», printed
 // by «ws manifest init» and written at the top of the manifest it generates. repo is the main repository
 // (OWNER/REPO), used once the manifest is merged.

@@ -167,9 +167,9 @@ func TestApplyAddsTestsAndDisablesBrokenConnections(t *testing.T) {
 		}
 	}
 	rt := &recRuntime{resp: map[string]string{
-		"exec --user 1001:1001 claude-ws-acme secure-exec db test --connection acme-qa": "ok=true servidor=PostgreSQL 17 tls=verify-full",
+		"exec claude-ws-acme secure-exec db test --connection acme-qa": "ok=true servidor=PostgreSQL 17 tls=verify-full",
 	}, fail: map[string]bool{
-		"exec --user 1001:1001 claude-ws-acme secure-exec db test --connection acme-new": true,
+		"exec claude-ws-acme secure-exec db test --connection acme-new": true,
 	}}
 	x, out := newTestExecutor(rt)
 	err := x.Apply([]Action{{Kind: ActAdd, Alias: good.Alias, Conn: good}, {Kind: ActAdd, Alias: bad.Alias, Conn: bad}})

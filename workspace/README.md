@@ -32,6 +32,10 @@ agente de cada proyecto por su uid (1001, 1002…, `SO_PEERCRED`) y nada depende
 
 Requisitos: `podman` funcionando sin root (en Linux, un rango de 65536 ids en `/etc/subuid` y `/etc/subgid`;
 en macOS y Windows, una `podman machine`). `ws doctor` lo comprueba y dice cómo arreglar lo que falte.
+En Windows, usa WSL2 con Ubuntu 24.04 y, dentro, los pasos de Linux (probado en Windows Server 2025). Windows nativo con
+`podman machine` funciona con Podman 6.2 o posterior, en una máquina creada con esa versión: las creadas con 6.1 o anterior
+no aplican los límites de memoria y procesos y hay que recrearlas (`podman machine rm`, `podman machine init`; `ws doctor`
+lo indica). Ver [#9](https://github.com/PySlim/secure-agent-workspace/issues/9).
 
 ```
 ws init                 # comprueba el equipo, pregunta la configuración (~/.config/claude-ws/config)
@@ -114,6 +118,7 @@ ws check NOMBRE         # identidad, privilegios, ejecutor, GitHub y red, dentro
 ws cp NOMBRE ~/Downloads/x.zip repo     # pasar un archivo al workspace (a /workspace/repo)
 ws cp NOMBRE --from repo/informe.md     # traer uno del workspace a la carpeta actual
 ws pending | ws approve ID | ws reject ID
+ws reconcile [ID]       # operaciones con resultado desconocido: el ejecutor comprueba, tú confirmas
 ```
 
 Auditar la instalación, diagnosticar por qué el agente no llega a AWS o a una base de datos y cambiar una conexión:

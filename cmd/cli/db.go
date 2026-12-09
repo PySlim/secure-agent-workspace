@@ -77,7 +77,7 @@ func dbMain() {
 	}
 	switch {
 	case len(a) == 2 && a[0] == "connections" && a[1] == "list":
-		b, e := api("GET", "/v1/connections", nil)
+		b, e := listConnections()
 		if e != nil {
 			fatal(e)
 		}
@@ -279,6 +279,16 @@ func printResult(b []byte) {
 		extra += " [algún valor fue ocultado por contener una credencial]"
 	}
 	fmt.Printf("filas=%d%s %dms\n", r.RowCount, extra, r.ElapsedMs)
+}
+
+// listConnections asks for the agent's connections. An executor without any connection configured has no
+// connection routes (404): for the agent that means no connections, not a server error.
+func listConnections() ([]byte, error) {
+	b, e := api("GET", "/v1/connections", nil)
+	if e != nil && strings.HasPrefix(e.Error(), "servidor HTTP 404:") {
+		return []byte(`{"count":0,"connections":[]}`), nil
+	}
+	return b, e
 }
 
 func printConnections(b []byte) {
@@ -605,6 +615,9 @@ func printChange(b []byte, prepared bool) {
 		line += " CONCILIACIÓN-REQUERIDA(no reintentar)"
 	}
 	fmt.Println(line)
+	if o.Reconcile && len(o.OpID) >= 8 {
+		fmt.Println(reconcileHint(o.OpID))
+	}
 	if o.Kind == "aws_call" && o.Evidence != nil {
 		printAWSOutput(o.State, o.Evidence.Output, o.Evidence.Note)
 	}
@@ -635,4 +648,12 @@ func printChange(b []byte, prepared bool) {
 			fmt.Fprintf(os.Stderr, "Aviso: la tabla tiene triggers (%s); sus efectos los verá el aprobador.\n", strings.Join(o.Summary.Trg, ", "))
 		}
 	}
+}
+
+// reconcileHint is what the agent must tell the user about an operation whose result is unknown: not to retry it, and
+// the exact command the user runs on their machine (the executor checks what happened and the user confirms).
+func reconcileHint(opID string) string {
+	return "RESULTADO DESCONOCIDO: no sé si se aplicó. NO la reintentes ni prepares otra igual. Dile al usuario, tal cual: " +
+		"«La operación " + opID[:8] + " quedó con resultado desconocido. Ejecuta en tu equipo: ws reconcile " + opID[:8] +
+		" (el ejecutor comprueba si se aplicó y tú lo confirmas). Avísame del resultado.»"
 }

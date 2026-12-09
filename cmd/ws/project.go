@@ -180,11 +180,15 @@ func projectPlanAdd(args []string, stdout io.Writer) error {
 			fmt.Fprintf(stdout, "Services not changed; run «ws project add» again to be asked again\n")
 		}
 	}
-	restarted := false
 	if !registered {
 		fmt.Fprintf(stdout, "\n== %s: register the project's agent (confirm in the executor)\n", p.Identity)
 		if err := x.RegisterIdentity(p); err != nil {
 			return fmt.Errorf("identity not registered: %v", err)
+		}
+		// Restart now, not at the end: if a later step fails (the token, the volumes), a second «ws project add»
+		// finds the identity registered and would otherwise leave the executor running without it.
+		if err := x.Restart(); err != nil {
+			return err
 		}
 	}
 	tokenNew, err := askProjectToken(x, p, len(m.Repos) > 0, stdout)
@@ -217,14 +221,8 @@ func projectPlanAdd(args []string, stdout io.Writer) error {
 			}
 		}
 		connErr = x.Apply(acts)
-		restarted = connErr == nil
 	} else {
 		fmt.Fprintln(stdout, "\nConnections are up to date.")
-	}
-	if !registered && !restarted {
-		if err := x.Restart(); err != nil {
-			return err
-		}
 	}
 	var cloneErr error
 	if len(m.Repos) > 0 {
@@ -372,7 +370,7 @@ func openWorkspace(args []string, stdout io.Writer, needClaude bool, cmd func(*w
 			return err
 		}
 	}
-	return x.RT.Interactive(append([]string{"exec", "-it", "--user", p.User(), "--workdir", "/workspace", p.Container(cfg)}, cmd(p, rest)...)...)
+	return x.RT.Interactive(append([]string{"exec", "-it", "--workdir", "/workspace", p.Container(cfg)}, cmd(p, rest)...)...)
 }
 
 func projectRecreate(args []string, stdout io.Writer) error {

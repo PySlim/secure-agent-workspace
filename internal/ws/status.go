@@ -19,6 +19,8 @@ type Status struct {
 	Connections []ConnStatus
 	ConnErr     string // why connections could not be read, if so
 	Pending     int    // pending database operations awaiting approval; -1 if unknown
+	NoApprovals bool   // the executor has no approval channel: no agent can prepare writes yet
+	Unknown     int    // operations whose result is unknown and wait for «ws reconcile»
 	Projects    []ProjectStatus
 }
 
@@ -119,13 +121,16 @@ func GatherStatus(cfg *Config, rt Runtime) *Status {
 	} else {
 		st.Connections = conns
 	}
-	if out, err := rt.Output("exec", cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "list", "--state", "pending"); err == nil {
+	if !hasApprovalChannel(rt, cfg.ExecutorContainer()) {
+		st.Pending, st.NoApprovals = 0, true
+	} else if out, err := rt.Output("exec", cfg.ExecutorContainer(), "secure-exec-admin", "db-operations", "list", "--state", "pending"); err == nil {
 		var p struct {
 			Count int `json:"count"`
 		}
 		if json.Unmarshal([]byte(out), &p) == nil {
 			st.Pending = p.Count
 		}
+		st.Unknown = countToReconcile(rt, cfg.ExecutorContainer())
 	}
 	return st
 }
@@ -134,7 +139,7 @@ func GatherStatus(cfg *Config, rt Runtime) *Status {
 // /rate_limit does not count against the rate limit; GitHub reports the expiry of fine-grained and expiring tokens in
 // the Github-Authentication-Token-Expiration header.
 func checkToken(rt Runtime, workspace, user string) TokenStatus {
-	out, err := rt.Output("exec", "--user", user, workspace, "gh", "api", "--include", "/rate_limit")
+	out, err := rt.Output("exec", workspace, "gh", "api", "--include", "/rate_limit")
 	ts := TokenStatus{Checked: true}
 	if err != nil {
 		if strings.Contains(err.Error(), "401") || strings.Contains(out, " 401") {
@@ -301,13 +306,18 @@ func (st *Status) Render(w io.Writer) {
 	switch {
 	case st.Pending < 0:
 		fmt.Fprintln(w, "pending approvals: unknown")
+	case st.NoApprovals:
+		fmt.Fprintln(w, "pending approvals: none (no project has write permissions yet)")
 	case st.Pending == 0:
 		fmt.Fprintln(w, "pending approvals: none")
 	default:
 		fmt.Fprintf(w, "pending approvals: %d (review with «ws pending», then «ws approve»)\n", st.Pending)
 	}
+	if st.Unknown > 0 {
+		fmt.Fprintf(w, "unknown results: %d operation(s) may or may not have been applied: «ws reconcile»\n", st.Unknown)
+	}
 	if len(st.Projects) == 0 {
-		fmt.Fprintln(w, "projects: none yet\n"+StartSteps("PROJECT", ManifestFile, "OWNER/REPO"))
+		fmt.Fprintln(w, "projects: none yet; "+NoProjectsYet)
 		return
 	}
 	for _, p := range st.Projects {

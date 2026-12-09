@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -277,5 +278,21 @@ func TestCLIDBOracleConsultasPorAlias(t *testing.T) {
 	cf := writeFile(t, dir, "c.json", `{"op":"insert","schema":"secex_owner","table":"items","rows":[{"id":900}]}`)
 	if _, _, code = run("db", "change", "prepare", "--connection", "ora-lab", "--file", cf); code == 0 {
 		t.Fatal("db change prepare no debe funcionar con Oracle")
+	}
+}
+
+// An executor with no connections configured has no connection routes: the agent sees no connections, not an error.
+func TestConnectionsListSinCatalogo(t *testing.T) {
+	s := newStub(t, func(w http.ResponseWriter, r *http.Request, b []byte) { http.NotFound(w, r) })
+	for _, engine := range []string{"db", "aws"} {
+		out, stderr, code := runCLI(t, s, engine, "connections", "list")
+		if code != 0 || !strings.Contains(out, "0 conexiones autorizadas") {
+			t.Errorf("%s: %d %q %q", engine, code, out, stderr)
+		}
+	}
+	// other 404s are still errors
+	_, stderr, code := runCLI(t, s, "db", "test", "--connection", "pg-x")
+	if code == 0 || !strings.Contains(stderr, "404") {
+		t.Errorf("db test: %d %q", code, stderr)
 	}
 }

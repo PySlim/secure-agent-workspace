@@ -37,14 +37,23 @@ const (
 type Options struct {
 	Catalog *connections.Catalog
 	Runner  *awscli.Runner
+	Now     func() time.Time // tests; nil = time.Now
 }
 
 type Connector struct {
-	cat *connections.Catalog
-	run *awscli.Runner
+	cat   *connections.Catalog
+	run   *awscli.Runner
+	clock func() time.Time
 }
 
-func New(o Options) *Connector { return &Connector{cat: o.Catalog, run: o.Runner} }
+func New(o Options) *Connector { return &Connector{cat: o.Catalog, run: o.Runner, clock: o.Now} }
+
+func (c *Connector) now() time.Time {
+	if c.clock != nil {
+		return c.clock()
+	}
+	return time.Now()
+}
 
 func (c *Connector) Descriptor() connector.Descriptor {
 	return connector.Descriptor{Engine: connections.AWS, Label: "AWS", Reads: []connector.Op{OpCall}, Writes: []connector.Op{OpChange, OpTF}}
@@ -327,10 +336,4 @@ func errorOutput(res awscli.Result) string {
 		msg = msg[:2000]
 	}
 	return msg
-}
-
-// Verify: no hay una comprobación genérica de si una llamada de AWS se aplicó; el operador lo comprueba en la consola o
-// en CloudTrail (sesión «secex-<id>») y concilia con --attest.
-func (c *Connector) Verify(ctx context.Context, t connector.Target, key connector.Secret, e connector.Evidence) (connector.Proof, error) {
-	return connector.Proof{State: connector.ProofInconclusive, Note: "AWS no permite comprobarlo de forma genérica: busque la sesión secex-<id de operación> en CloudTrail"}, nil
 }

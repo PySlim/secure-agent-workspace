@@ -55,8 +55,11 @@ type podmanInfo struct {
 		OCIRuntime struct {
 			Name string `json:"name"`
 		} `json:"ociRuntime"`
-		CgroupVersion      string `json:"cgroupVersion"`
-		NetworkBackend     string `json:"networkBackend"`
+		CgroupVersion string `json:"cgroupVersion"`
+		CgroupManager string `json:"cgroupManager"`
+		// CgroupControllers are the controllers podman may use; nil when podman does not report them.
+		CgroupControllers  *[]string `json:"cgroupControllers"`
+		NetworkBackend     string    `json:"networkBackend"`
 		NetworkBackendInfo struct {
 			DNS struct {
 				Path    string `json:"path"`
@@ -98,6 +101,25 @@ func mappedIDs(m []idMap) int {
 }
 
 func (h Host) machine() bool { return h.GOOS == "darwin" || h.GOOS == "windows" }
+
+// toolHint says how to install git or gh on this system.
+func (h Host) toolHint(bin string) string {
+	switch h.GOOS {
+	case "darwin":
+		return "brew install " + bin
+	case "windows":
+		if bin == "gh" {
+			return "winget install GitHub.cli"
+		}
+		return "winget install Git.Git"
+	}
+	pacman := bin
+	if bin == "gh" {
+		pacman = "github-cli" // Arch names the package after the project
+	}
+	return "install " + bin + " with your distribution's package manager (e.g. sudo apt install " + bin +
+		", sudo dnf install " + bin + ", sudo pacman -S " + pacman + ")"
+}
 
 func (h Host) installHint() string {
 	switch h.GOOS {
@@ -143,7 +165,7 @@ func Doctor(h Host) []Check {
 		add(Check{Name: "cgroups", Level: Warn, Detail: "cgroups " + info.Host.CgroupVersion + ": memory and process limits are not applied without root",
 			Fix: "boot with cgroups v2 (systemd.unified_cgroup_hierarchy=1); most current distributions already do"})
 	} else {
-		add(Check{Name: "cgroups", Level: OK, Detail: "v2"})
+		add(cgroupCheck(h, info))
 	}
 	if rt := info.Host.OCIRuntime.Name; rt != "" && rt != "crun" {
 		add(Check{Name: "oci runtime", Level: Warn, Detail: rt + " (ws is tested with crun)", Fix: "install crun; podman picks it by default"})
@@ -201,6 +223,47 @@ func rootlessCheck(h Host, info podmanInfo) Check {
 		fix = "podman machine stop && podman machine set --rootful=false && podman machine start"
 	}
 	return Check{Name: "rootless", Level: Fail, Detail: "podman runs as root", Fix: fix}
+}
+
+// limitControllers are the cgroup controllers every workspace needs: ws always sets --memory and --pids-limit.
+var limitControllers = []string{"memory", "pids"}
+
+// cgroupCheck fails when podman cannot apply the memory and process limits ws sets on every container: crun would
+// refuse to start them («open memory.max … No such file or directory»). This is the case of a rootless podman
+// machine on WSL created by Podman 6.1 or earlier (cgroupfs, no controllers); machines created by Podman 6.2 or later
+// run under WSL's systemd, which delegates cpu, io, memory and pids (tested on Windows Server 2025 with Podman 6.2.1).
+func cgroupCheck(h Host, info podmanInfo) Check {
+	if info.Host.CgroupControllers == nil {
+		return Check{Name: "cgroups", Level: OK, Detail: "v2"}
+	}
+	have := map[string]bool{}
+	for _, c := range *info.Host.CgroupControllers {
+		have[c] = true
+	}
+	var missing []string
+	for _, c := range limitControllers {
+		if !have[c] {
+			missing = append(missing, c)
+		}
+	}
+	if len(missing) == 0 {
+		return Check{Name: "cgroups", Level: OK, Detail: "v2"}
+	}
+	detail := fmt.Sprintf("v2, but podman cannot use the %s controller(s) (cgroup manager %s): ws cannot limit the "+
+		"workspaces' memory and processes, so it does not start them", strings.Join(missing, ", "), info.Host.CgroupManager)
+	fix := "enable cgroup delegation for your user (a systemd user session delegates memory and pids; " +
+		"see https://rootlesscontaine.rs/getting-started/common/cgroup2/), then «podman system migrate»"
+	switch h.GOOS {
+	case "windows":
+		fix = "this podman machine was created by Podman 6.1 or earlier, which runs it without WSL's systemd and " +
+			"delegates no cgroup controllers (updating Podman does not change an existing machine). Install Podman " +
+			"6.2 or later, then recreate the machine (it deletes its containers and images; «ws init» fetches them " +
+			"again): podman machine rm, podman machine init, podman machine start. Or run ws inside WSL2 " +
+			"(wsl --install -d Ubuntu-24.04, then the Linux steps of the README)"
+	case "darwin":
+		fix = "recreate the podman machine (podman machine rm && podman machine init) and run «ws doctor» again"
+	}
+	return Check{Name: "cgroups", Level: Fail, Detail: detail, Fix: fix}
 }
 
 // networkBackendCheck warns when Podman cannot resolve container names by itself.
@@ -267,7 +330,7 @@ func toolChecks(h Host) []Check {
 		if p, err := h.LookPath(t.bin); err == nil {
 			cs = append(cs, Check{Name: t.bin, Level: OK, Detail: p})
 		} else {
-			cs = append(cs, Check{Name: t.bin, Level: Warn, Detail: "not found (optional: " + t.why + ")", Fix: "install " + t.bin})
+			cs = append(cs, Check{Name: t.bin, Level: Warn, Detail: "not found (optional: " + t.why + ")", Fix: h.toolHint(t.bin)})
 		}
 	}
 	return cs

@@ -126,7 +126,7 @@ A JSON answer with `"Account"` means AWS works. Otherwise the error code names t
 | `credential_unavailable` | The executor has no secret key for the connection | `ws conn rm ALIAS`, then `ws project add` again |
 | `assume_role_failed` | The executor's IAM user could not assume the connection's role. The message carries AWS's reason: a wrong or deactivated access key, a wrong role ARN, or a role whose trust policy does not allow that user | Check the key in IAM and the role (`examples/aws-iam`); then `ws conn rm ALIAS` and `ws project add` again |
 | `aws_unavailable` | The executor could not run the AWS CLI | `ws logs executor`; `ws restart`. After changing networks (Wi-Fi), Podman's DNS may be down: `ws stop`, `ws start`, and reboot if it persists |
-| `aws_timeout` | The call took too long | Narrow it (`--max-items`, filters, time windows) |
+| `aws_timeout` | The call took longer than the connection allows (30 s by default, at most 60 s) | Narrow a read (`--max-items`, filters, time windows). A write that timed out is **indeterminate**: check in CloudTrail (session `secex-<operation id>`) before reconciling it |
 | `aws_operation_forbidden` | By design: the operation returns secrets, or is a write outside the connection's list | Nothing to fix; writes go through `secure-exec aws change prepare` |
 
 When `ws project add` adds an AWS connection it runs this same `sts get-caller-identity` test: `✓ ALIAS` means it
@@ -232,3 +232,26 @@ egress proxy, and services have no internet access.
   network requires. `--offline` disables the network on purpose.
 - *the registry refused the push*: log in on the host with your own credentials (the error prints the command for
   ECR and ghcr.io) and retry. The agent never gets those credentials.
+
+## 7. An operation has an unknown result (`indeterminate`)
+
+A write can end without the executor knowing whether it was applied: a database connection that drops after the
+`COMMIT` is sent, or an AWS call that runs out of time (`aws_timeout`). The operation is then **indeterminate**: the
+agent cannot retry it or prepare an equal one, and it tells you the command to run. `ws status` and `ws pending`
+also show it.
+
+```
+ws reconcile             # lists the operations with an unknown result
+ws reconcile 9676e9ac    # its first 8 characters are enough
+```
+
+`ws reconcile ID` shows what the operation was and asks the executor to check what happened, without changing
+anything: in the **database** (PostgreSQL), or in **CloudTrail** for AWS, where every operation has its own role
+session (`secex-<operation id>`) and the lookup uses the connection's read role. When the check is conclusive you
+confirm it with `y`. CloudTrail can take up to 15 minutes to show a call: right after the operation the check says
+when to try again.
+
+When the executor cannot settle it (no permission to read CloudTrail, a Terraform apply, a connection that is gone),
+it prints how to check it yourself, asks what you found and a one-line note, and you state it, on your own
+responsibility, by typing `reconcile <id> applied|not_applied`. Either way the outcome is recorded in the audit
+log. Then tell the agent: if it was not applied, it may prepare the operation again (a new one, approved again).

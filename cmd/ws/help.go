@@ -35,6 +35,7 @@ var helpSections = []helpSection{
 	{"Approvals and connections (executor)", []string{
 		"@pending",
 		"@approve",
+		"@reconcile",
 		"@tf",
 		"@image",
 		"@conn",
