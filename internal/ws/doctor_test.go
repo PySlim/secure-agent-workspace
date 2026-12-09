@@ -123,6 +123,7 @@ func TestDoctorNetworkBackend(t *testing.T) {
 	}{
 		{"netavark with aardvark-dns", goodInfo, OK},
 		{"cni backend", strings.Replace(goodInfo, `"networkBackend":"netavark"`, `"networkBackend":"cni"`, 1), Warn},
+		{"empty backend", strings.Replace(goodInfo, `"networkBackend":"netavark"`, `"networkBackend":""`, 1), Warn},
 		{"netavark without aardvark-dns", strings.Replace(goodInfo, `,"networkBackendInfo":{"dns":{"path":"/usr/libexec/podman/aardvark-dns"}}`, "", 1), Warn},
 	}
 	for _, tt := range tests {

@@ -210,13 +210,17 @@ func rootlessCheck(h Host, info podmanInfo) Check {
 func networkBackendCheck(h Host, info podmanInfo) Check {
 	const name = "network backend"
 	if info.Host.NetworkBackend != "netavark" {
+		backend := info.Host.NetworkBackend
+		if backend == "" {
+			backend = "unknown"
+		}
 		return Check{Name: name, Level: Warn,
-			Detail: info.Host.NetworkBackend + " backend (ws needs netavark for name lookup)",
-			Fix:    "switch Podman to netavark (the default on Podman 4+): podman system migrate"}
+			Detail: backend + " backend (ws needs netavark for name lookup)",
+			Fix:    `set network_backend = "netavark" under [network] in ~/.config/containers/containers.conf, then podman system reset (deletes all containers, images and volumes)`}
 	}
 	path := info.Host.NetworkBackendInfo.DNS.Path
 	if path == "" {
-		fix := "install aardvark-dns and restart the backend: sudo dnf install aardvark-dns, then podman system migrate"
+		fix := "install aardvark-dns with your package manager (it usually ships with netavark), then restart Podman"
 		if h.machine() {
 			fix = "recreate the podman machine (podman machine rm && podman machine init): it ships aardvark-dns"
 		}
