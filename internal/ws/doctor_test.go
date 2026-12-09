@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const goodInfo = `{"host":{"security":{"rootless":true},"ociRuntime":{"name":"crun"},"cgroupVersion":"v2",
+const goodInfo = `{"host":{"networkBackend":"netavark","networkBackendInfo":{"dns":{"path":"/usr/libexec/podman/aardvark-dns"}},"security":{"rootless":true},"ociRuntime":{"name":"crun"},"cgroupVersion":"v2",
  "idMappings":{"uidmap":[{"container_id":0,"host_id":1000,"size":1},{"container_id":1,"host_id":100000,"size":65536}],
                "gidmap":[{"container_id":0,"host_id":1000,"size":1},{"container_id":1,"host_id":100000,"size":65536}]}},
  "store":{"graphRoot":"/home/u/.local/share/containers/storage","graphRootAllocated":100000000000,"graphRootUsed":40000000000},
@@ -165,5 +165,41 @@ func TestDoctorCgroupControllers(t *testing.T) {
 		if c.level == Fail && (!strings.Contains(got.Detail, "memory") || !strings.Contains(got.Detail, "cgroupfs")) {
 			t.Errorf("%s: the detail names what is missing and the manager: %q", c.name, got.Detail)
 		}
+	}
+}
+
+func TestDoctorNetworkBackend(t *testing.T) {
+	tests := []struct {
+		name  string
+		info  string
+		level Level
+	}{
+		{"netavark with aardvark-dns", goodInfo, OK},
+		{"cni backend", strings.Replace(goodInfo, `"networkBackend":"netavark"`, `"networkBackend":"cni"`, 1), Warn},
+		{"empty backend", strings.Replace(goodInfo, `"networkBackend":"netavark"`, `"networkBackend":""`, 1), Warn},
+		{"netavark without aardvark-dns", strings.Replace(goodInfo, `,"networkBackendInfo":{"dns":{"path":"/usr/libexec/podman/aardvark-dns"}}`, "", 1), Warn},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cs := Doctor(Host{GOOS: "linux", LookPath: lookAll, RT: fakeRuntime{"info --format json": tt.info}})
+			var got *Check
+			for i := range cs {
+				if cs[i].Name == "network backend" {
+					got = &cs[i]
+				}
+			}
+			if got == nil {
+				t.Fatal("no network backend check")
+			}
+			if got.Level != tt.level {
+				t.Errorf("level %v, want %v (%s)", got.Level, tt.level, got.Detail)
+			}
+			if tt.level == OK && got.Fix != "" {
+				t.Errorf("OK check has a fix: %q", got.Fix)
+			}
+			if tt.level != OK && got.Fix == "" {
+				t.Errorf("%v check has no fix", got.Level)
+			}
+		})
 	}
 }

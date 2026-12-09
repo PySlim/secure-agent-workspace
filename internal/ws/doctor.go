@@ -58,8 +58,15 @@ type podmanInfo struct {
 		CgroupVersion string `json:"cgroupVersion"`
 		CgroupManager string `json:"cgroupManager"`
 		// CgroupControllers are the controllers podman may use; nil when podman does not report them.
-		CgroupControllers *[]string `json:"cgroupControllers"`
-		IDMappings        struct {
+		CgroupControllers  *[]string `json:"cgroupControllers"`
+		NetworkBackend     string    `json:"networkBackend"`
+		NetworkBackendInfo struct {
+			DNS struct {
+				Path    string `json:"path"`
+				Version string `json:"version"`
+			} `json:"dns"`
+		} `json:"networkBackendInfo"`
+		IDMappings struct {
 			UIDMap []idMap `json:"uidmap"`
 			GIDMap []idMap `json:"gidmap"`
 		} `json:"idMappings"`
@@ -153,6 +160,7 @@ func Doctor(h Host) []Check {
 	add(versionCheck(info.Version.Version))
 	add(rootlessCheck(h, info))
 	add(subIDCheck(h, info))
+	add(networkBackendCheck(h, info))
 	if info.Host.CgroupVersion != "" && info.Host.CgroupVersion != "v2" {
 		add(Check{Name: "cgroups", Level: Warn, Detail: "cgroups " + info.Host.CgroupVersion + ": memory and process limits are not applied without root",
 			Fix: "boot with cgroups v2 (systemd.unified_cgroup_hierarchy=1); most current distributions already do"})
@@ -256,6 +264,34 @@ func cgroupCheck(h Host, info podmanInfo) Check {
 		fix = "recreate the podman machine (podman machine rm && podman machine init) and run «ws doctor» again"
 	}
 	return Check{Name: "cgroups", Level: Fail, Detail: detail, Fix: fix}
+}
+
+// networkBackendCheck warns when Podman cannot resolve container names by itself.
+// ws reaches the proxy and executor by name on an internal network, which needs
+// netavark with aardvark-dns. The DNS plugin ships with the backend, so a missing
+// path in podman info means the names will not resolve.
+func networkBackendCheck(h Host, info podmanInfo) Check {
+	const name = "network backend"
+	if info.Host.NetworkBackend != "netavark" {
+		backend := info.Host.NetworkBackend
+		if backend == "" {
+			backend = "unknown"
+		}
+		return Check{Name: name, Level: Warn,
+			Detail: backend + " backend (ws needs netavark for name lookup)",
+			Fix:    `set network_backend = "netavark" under [network] in ~/.config/containers/containers.conf, then podman system reset (deletes all containers, images and volumes)`}
+	}
+	path := info.Host.NetworkBackendInfo.DNS.Path
+	if path == "" {
+		fix := "install aardvark-dns with your package manager (it usually ships with netavark), then restart Podman"
+		if h.machine() {
+			fix = "recreate the podman machine (podman machine rm && podman machine init): it ships aardvark-dns"
+		}
+		return Check{Name: name, Level: Warn,
+			Detail: "netavark but no aardvark-dns (ws cannot resolve container names)",
+			Fix:    fix}
+	}
+	return Check{Name: name, Level: OK, Detail: "netavark with aardvark-dns"}
 }
 
 func subIDCheck(h Host, info podmanInfo) Check {
