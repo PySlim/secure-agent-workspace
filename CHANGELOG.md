@@ -3,6 +3,9 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Fixed
+- `ws start` right after `podman machine start` (macOS, Windows) failed with `podman run: … containers/create: EOF` while Podman's API was not ready yet, and a second `ws start` worked. It now tries again up to 5 times (waiting 1 s, 2 s, 3 s, 4 s) when Podman drops or refuses the connection, reading each container's state again before each try; if it still fails, it says to wait and run `ws start` again, or to restart the podman machine. Other errors fail at once, as before ([#18](https://github.com/PySlim/secure-agent-workspace/issues/18)).
+- `install.ps1` left `;;` in the user `PATH` when it already ended in `;`. Empty entries are now dropped before adding the install folder, and the folder is not added again when it is already there with a trailing `\` or different capitalization ([#22](https://github.com/PySlim/secure-agent-workspace/issues/22)).
 
 ## [0.4.0-rc7] — 2026-12-07 (release candidate)
 Native Windows with Podman 6.2+, AWS calls that are not cut at 10 s, and a guided `ws reconcile` for operations whose result is unknown. Upgrading from rc6: `ws upgrade` (new executor and workspace images; it asks before recreating workspaces in use). On Windows with a `podman machine` created by Podman 6.1 or earlier, `ws doctor` says how to recreate it.

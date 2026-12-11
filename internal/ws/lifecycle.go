@@ -47,22 +47,77 @@ func (x *Executor) ensureNetworks() error {
 		name     string
 		internal bool
 	}{{x.Cfg.InternalNetwork(), true}, {x.Cfg.ExternalNetwork(), false}} {
-		if _, err := x.RT.Output("network", "exists", n.name); err == nil {
-			continue
-		}
-		args := []string{"network", "create"}
-		if n.internal {
-			args = append(args, "--internal")
-		}
-		if _, err := x.RT.Output(append(args, n.name)...); err != nil {
+		n := n
+		if err := x.retryAPI(func() error {
+			if _, err := x.RT.Output("network", "exists", n.name); err == nil {
+				return nil
+			}
+			args := []string{"network", "create"}
+			if n.internal {
+				args = append(args, "--internal")
+			}
+			if _, err := x.RT.Output(append(args, n.name)...); err != nil {
+				if _, again := x.RT.Output("network", "exists", n.name); again == nil {
+					return nil // created by the attempt the API dropped
+				}
+				return err
+			}
+			return nil
+		}); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// startOrCreate starts the container if it exists, or creates it with args (after checking its image).
+// apiRetries is how many times ws start tries a Podman call while the Podman API is not answering yet.
+const apiRetries = 5
+
+// apiNotReady tells whether err is Podman's API dropping or refusing the connection, as happens for a few seconds
+// right after «podman machine start» on macOS and Windows («podman run: … containers/create: EOF»).
+func apiNotReady(err error) bool {
+	if err == nil {
+		return false
+	}
+	m := err.Error()
+	for _, s := range []string{": EOF", "unexpected EOF", "connection refused", "connection reset", "broken pipe"} {
+		if strings.Contains(m, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// retryAPI runs f, and runs it again (waiting 1 s, 2 s, 3 s, …) while it fails because the Podman API is not ready.
+// f must be safe to run again: it re-reads the state it acts on.
+func (x *Executor) retryAPI(f func() error) error {
+	var err error
+	for i := 1; i <= apiRetries; i++ {
+		if err = f(); !apiNotReady(err) {
+			return err
+		}
+		if i < apiRetries {
+			fmt.Fprintf(x.Out, "… Podman is not answering yet (%v); trying again (%d/%d)\n", err, i, apiRetries-1)
+			x.sleep(time.Duration(i) * time.Second)
+		}
+	}
+	return fmt.Errorf("%w\n  The Podman API did not answer after %d tries. If the podman machine has just started, wait a few "+
+		"seconds and run «ws start» again; if it keeps failing, run «podman machine stop» and «podman machine start»", err, apiRetries)
+}
+
+// startOrCreate starts the container if it exists, or creates it with args (after checking its image). It tries
+// again while the Podman API is not ready (each try reads the container's state again).
 func (x *Executor) startOrCreate(name, image string, args func() ([]string, error)) (bool, error) {
+	var created bool
+	err := x.retryAPI(func() error {
+		var err error
+		created, err = x.startOrCreateOnce(name, image, args)
+		return err
+	})
+	return created, err
+}
+
+func (x *Executor) startOrCreateOnce(name, image string, args func() ([]string, error)) (bool, error) {
 	switch ContainerState(x.RT, name) {
 	case "running":
 		return false, nil
@@ -72,6 +127,9 @@ func (x *Executor) startOrCreate(name, image string, args func() ([]string, erro
 		return false, networkHint(err)
 	}
 	if _, err := x.RT.Output("image", "exists", image); err != nil {
+		if apiNotReady(err) {
+			return false, err
+		}
 		return false, fmt.Errorf("image %s is missing: run «ws build»", image)
 	}
 	a, err := args()
