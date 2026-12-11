@@ -54,9 +54,10 @@ try {
 }
 
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-$parts = if ($userPath) { $userPath -split ";" } else { @() }
-if ($parts -notcontains $dir) {
-    [Environment]::SetEnvironmentVariable("Path", (($parts + $dir) -join ";").Trim(";"), "User")
+# Empty entries (a PATH ending in ";" or with ";;") are dropped, so joining never leaves ";;" behind.
+$parts = @(if ($userPath) { $userPath -split ";" | Where-Object { $_.Trim() } })
+if (@($parts | ForEach-Object { $_.TrimEnd("\") }) -notcontains $dir.TrimEnd("\")) {
+    [Environment]::SetEnvironmentVariable("Path", ((@($parts) + $dir) -join ";"), "User")
     $env:Path = "$env:Path;$dir"
     Write-Host "Added $dir to your PATH (open a new terminal for other windows to see it)"
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func lifecycleExecutor(t *testing.T, mode string, rt *recRuntime) *Executor {
@@ -126,5 +127,94 @@ func TestLogTarget(t *testing.T) {
 	}
 	if _, err := LogTarget(c, one, "nope"); err == nil {
 		t.Error("unknown target must fail")
+	}
+}
+
+// flakyRuntime fails the first n calls whose args start with prefix the way Podman does while its API is not ready.
+type flakyRuntime struct {
+	*recRuntime
+	prefix string
+	n      int
+}
+
+func (f *flakyRuntime) Output(args ...string) (string, error) {
+	if f.n > 0 && strings.HasPrefix(strings.Join(args, " "), f.prefix) {
+		f.n--
+		f.calls = append(f.calls, strings.Join(args, " "))
+		return "", errors.New("podman " + args[0] + ": Error: Post \"http://d/v5.6.0/libpod/containers/create\": EOF")
+	}
+	return f.recRuntime.Output(args...)
+}
+
+func TestStartSharedRetriesWhileAPINotReady(t *testing.T) {
+	sleepFn = func(time.Duration) {}
+	rt := &flakyRuntime{recRuntime: &recRuntime{
+		resp: map[string]string{"network inspect": "10.89.0.0/24 "},
+		fail: map[string]bool{"container inspect": true, "network exists": true},
+	}, prefix: "run ", n: 2}
+	c, _ := configFrom("/cfg", map[string]string{"WS_EXECUTOR": ExecutorContainer})
+	var out bytes.Buffer
+	x := &Executor{Cfg: c, RT: rt, Out: &out}
+	if err := x.StartShared(); err != nil {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+	runs := 0
+	for _, call := range rt.calls {
+		if strings.HasPrefix(call, "run ") {
+			runs++
+		}
+	}
+	if runs != 4 { // executor: 2 failures + 1 success; egress: 1
+		t.Errorf("runs = %d\n%s", runs, strings.Join(rt.calls, "\n"))
+	}
+	if !strings.Contains(out.String(), "Podman is not answering yet") {
+		t.Errorf("output: %s", out.String())
+	}
+}
+
+func TestStartSharedGivesUpWithHint(t *testing.T) {
+	sleepFn = func(time.Duration) {}
+	rt := &flakyRuntime{recRuntime: &recRuntime{
+		resp: map[string]string{"network inspect": "10.89.0.0/24 "},
+		fail: map[string]bool{"container inspect": true, "network exists": true},
+	}, prefix: "run ", n: 100}
+	c, _ := configFrom("/cfg", map[string]string{"WS_EXECUTOR": ExecutorContainer})
+	err := (&Executor{Cfg: c, RT: rt, Out: &bytes.Buffer{}}).StartShared()
+	if err == nil || !strings.Contains(err.Error(), "containers/create") || !strings.Contains(err.Error(), "podman machine start") {
+		t.Fatalf("%v", err)
+	}
+	if rt.n != 100-apiRetries {
+		t.Errorf("tries = %d, want %d", 100-rt.n, apiRetries)
+	}
+}
+
+func TestStartSharedNoRetryOnOtherErrors(t *testing.T) {
+	sleepFn = func(time.Duration) {}
+	rt := &recRuntime{fail: map[string]bool{"container inspect": true, "image exists": true}}
+	err := lifecycleExecutor(t, ExecutorContainer, rt).StartShared()
+	if err == nil || strings.Contains(err.Error(), "did not answer") {
+		t.Fatalf("%v", err)
+	}
+	n := 0
+	for _, call := range rt.calls {
+		if strings.HasPrefix(call, "image exists") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("image exists called %d times", n)
+	}
+}
+
+func TestAPINotReady(t *testing.T) {
+	for msg, want := range map[string]bool{
+		"podman run: Error: … containers/create: EOF":                           true,
+		"podman start: dial unix /run/podman.sock: connect: connection refused": true,
+		"podman run: Error: image not known":                                    false,
+		"podman run: Could not process rule: No such file or directory":         false,
+	} {
+		if got := apiNotReady(errors.New(msg)); got != want {
+			t.Errorf("apiNotReady(%q) = %v", msg, got)
+		}
 	}
 }
