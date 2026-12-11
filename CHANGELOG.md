@@ -3,6 +3,8 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Security
+- Built with **Go 1.27.5**, which fixes four vulnerabilities in the standard library that `govulncheck` finds reachable from our code: GO-2026-7052 (`net/http` HTTP/2), GO-2026-7051 and GO-2026-7049 (`net/http`), GO-2026-7038 (`encoding/json`). Building from source needs Go 1.27.5 or later (Arch's `go` package has it since 2026-12-08).
 
 ## [0.4.0-rc7] — 2026-12-07 (release candidate)
 Native Windows with Podman 6.2+, AWS calls that are not cut at 10 s, and a guided `ws reconcile` for operations whose result is unknown. Upgrading from rc6: `ws upgrade` (new executor and workspace images; it asks before recreating workspaces in use). On Windows with a `podman machine` created by Podman 6.1 or earlier, `ws doctor` says how to recreate it.

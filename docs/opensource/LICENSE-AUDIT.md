@@ -23,7 +23,7 @@ Classification: **distributed** = linked into the release binaries and shipped a
 | github.com/jackc/pgservicefile (2024-06-06) | distributed | MIT | same | same |
 | github.com/sijms/go-ora/v3 v3.0.1 | distributed | MIT (Samy Sultan) | same; **contains `network/security/md4/` copied from the Go standard library (BSD-3-Clause, © The Go Authors)** | noted in `NOTICE`/`THIRD_PARTY_NOTICES.md`; Go BSD text shipped with x/text |
 | golang.org/x/text v0.44.0 | distributed | BSD-3-Clause + Go patent grant | reproduce copyright, conditions, disclaimer in binary redistribution; ship `PATENTS` | `licenses/` (the package builder now also copies `PATENTS`) |
-| Go toolchain / standard library (go1.27.4) | build + linked into binaries | BSD-3-Clause | notice in binary redistributions | `THIRD_PARTY_NOTICES.md` |
+| Go toolchain / standard library (go1.27.5) | build + linked into binaries | BSD-3-Clause | notice in binary redistributions | `THIRD_PARTY_NOTICES.md` |
 | gitleaks, govulncheck, GitHub Actions (checkout, setup-go, dependency-review) | development/CI | MIT / BSD-3 / MIT | not redistributed | referenced by pinned version in workflows |
 
 All distributed dependencies are permissive licenses compatible with Apache-2.0 and redistribution in source and binary form. No GPL/LGPL/AGPL/SSPL or "no-commercial" licenses were found among them. The Oracle connector uses the pure-Go driver go-ora; no Oracle client library or Oracle-owned code is included. Unicode data tables inside x/text are covered by its BSD license; no separate Unicode license file is present in the vendored copy.
