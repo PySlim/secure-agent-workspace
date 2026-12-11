@@ -3,6 +3,9 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Changed
+- `install.sh` and `install.ps1` end with the README's order: `ws doctor`, then `ws init`. Installed over an existing setup (a `ws` configuration already exists), they say `ws upgrade --apply` instead, which pulls that version's images and recreates the executor and the proxy; `ws init` would only ask the setup questions again ([#20](https://github.com/PySlim/secure-agent-workspace/issues/20)).
+- `ws init` says what a skill is (a folder with a `SKILL.md` that teaches Claude Code a task) before asking for extra skills, and that pressing Enter keeps the suggestion ([#21](https://github.com/PySlim/secure-agent-workspace/issues/21)).
 
 ## [0.4.0-rc8] — 2026-12-11 (release candidate)
 Go 1.27.5 (four standard-library vulnerabilities fixed), a `ws start` that waits for a podman machine that has just started, and `ws doctor` checking Podman's network backend. Upgrading from rc7: `ws upgrade` (new executor and workspace images, built with Go 1.27.5; it asks before recreating workspaces in use). On Windows, run `install.ps1` again to get the fixed installer.

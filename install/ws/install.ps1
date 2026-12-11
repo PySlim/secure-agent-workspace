@@ -62,4 +62,14 @@ if (@($parts | ForEach-Object { $_.TrimEnd("\") }) -notcontains $dir.TrimEnd("\"
     Write-Host "Added $dir to your PATH (open a new terminal for other windows to see it)"
 }
 & (Join-Path $dir "ws.exe") version
-Write-Host "Next: ws init   (checks Podman, asks a few questions and downloads the images)"
+# Same order as the README. Over an existing setup the next step is setting up this version's images instead.
+$config = if ($env:WS_CONFIG) { $env:WS_CONFIG } else {
+    $base = if ($env:XDG_CONFIG_HOME) { $env:XDG_CONFIG_HOME } else { Join-Path $HOME ".config" }
+    Join-Path $base "claude-ws\config"
+}
+if (Test-Path -LiteralPath $config -PathType Leaf) {
+    Write-Host "Next: ws upgrade --apply   (downloads this version's images and recreates the executor and the proxy)"
+} else {
+    Write-Host "Next: ws doctor   (checks Podman and the podman machine, and says how to fix what is missing)"
+    Write-Host "      ws init     (asks a few questions and downloads the images)"
+}
