@@ -15,7 +15,7 @@ DIRTY=0; { git diff --quiet && git diff --cached --quiet && [ -z "$(git ls-files
 [ -z "$(git status --porcelain vendor 2>/dev/null)" ] || { echo "vendor/ tiene cambios sin commit: no se construye"; exit 2; }
 if [ "$DIRTY" = 1 ] && [ "${DIST_ALLOW_DIRTY:-}" != 1 ]; then echo "el árbol tiene cambios sin commit: no se construye un paquete de distribución (DIST_ALLOW_DIRTY=1 genera uno PROVISIONAL)"; exit 2; fi
 STATE="limpio"; SUF=""; [ "$DIRTY" = 1 ] && { STATE="PROVISIONAL (árbol con cambios sin commit)"; SUF="-PROVISIONAL"; }
-export CGO_ENABLED=0 GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.4}" GOPROXY=off GOOS=linux GOARCH=amd64
+export CGO_ENABLED=0 GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.5}" GOPROXY=off GOOS=linux GOARCH=amd64
 LDF="-s -w -X main.version=$VER -X main.toolVersion=$VER"
 PKG="secure-executor-$VER-linux-amd64$SUF"; R="$OUT/$PKG"; TAR="$OUT/$PKG.tar.gz"
 rm -rf "$R" "$TAR"; mkdir -p "$R/linux-amd64" "$R/tools" "$R/systemd" "$R/config-templates" "$R/docs" "$R/licenses"
