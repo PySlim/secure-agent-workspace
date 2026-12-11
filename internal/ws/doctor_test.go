@@ -203,3 +203,31 @@ func TestDoctorNetworkBackend(t *testing.T) {
 		})
 	}
 }
+
+func TestDiskCheckWSL(t *testing.T) {
+	var info podmanInfo
+	info.Store.GraphRoot = "/home/u/.local/share/containers/storage"
+	info.Store.GraphRootAllocated, info.Store.GraphRootUsed = 1007<<30, 2<<30 // WSL's virtual disk: about 1 TiB
+	for name, tc := range map[string]struct {
+		wsl        *WSLHost
+		level      Level
+		inDetail   string
+		fixMention string
+	}{
+		"not WSL":        {nil, OK, "1005.0 GiB free in /home/u", ""},
+		"C: has room":    {&WSLHost{Drive: "C:", WindowsFree: 60 << 30, Known: true}, OK, "60.0 GiB free on C:, which holds WSL's disk (WSL's virtual disk: 1005.0 GiB free)", ""},
+		"C: almost full": {&WSLHost{Drive: "C:", WindowsFree: 3 << 30, Known: true}, Warn, "3.0 GiB free on C:", "on C: (in Windows)"},
+		"C: not mounted": {&WSLHost{Drive: "C:"}, OK, "the real limit is the free space on the Windows drive that holds it (usually C:)", ""},
+	} {
+		c := diskCheck(Host{GOOS: "linux", WSL: tc.wsl}, info)
+		if c.Level != tc.level || !strings.Contains(c.Detail, tc.inDetail) || !strings.Contains(c.Fix, tc.fixMention) {
+			t.Errorf("%s: %+v", name, c)
+		}
+	}
+	// WSL's own disk can be the short one too (a size limit set in .wslconfig).
+	info.Store.GraphRootUsed = 1000 << 30
+	c := diskCheck(Host{GOOS: "linux", WSL: &WSLHost{Drive: "C:", WindowsFree: 60 << 30, Known: true}}, info)
+	if c.Level != Warn || !strings.Contains(c.Fix, "podman system prune") {
+		t.Errorf("small WSL disk: %+v", c)
+	}
+}

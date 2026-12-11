@@ -34,6 +34,17 @@ type Host struct {
 	RT       Runtime // podman
 	// ConfigPath is the launcher configuration (may not exist yet).
 	ConfigPath string
+	// WSL is set when ws runs inside WSL (DetectWSL); nil elsewhere.
+	WSL *WSLHost
+}
+
+// WSLHost is what the doctor knows about the Windows side when ws runs inside WSL. WSL's disk is a virtual disk
+// (.vhdx) that grows on demand, so its free space is a virtual size: the real limit is the free space on the Windows
+// drive that holds it (C: unless the distribution was moved).
+type WSLHost struct {
+	Drive       string // "C:"
+	WindowsFree uint64 // free bytes on Drive, when Known
+	Known       bool
 }
 
 // SubIDRange is the size of the subordinate id range every container maps (--uidmap 0:1:65536).
@@ -172,7 +183,7 @@ func Doctor(h Host) []Check {
 	} else if rt != "" {
 		add(Check{Name: "oci runtime", Level: OK, Detail: rt})
 	}
-	add(diskCheck(info))
+	add(diskCheck(h, info))
 	if h.GOARCH == "arm64" {
 		fix := "expect it to be slower; on Linux, install qemu-user-static (binfmt) so podman can run amd64 images"
 		if h.machine() {
@@ -308,18 +319,45 @@ func subIDCheck(h Host, info podmanInfo) Check {
 		Detail: fmt.Sprintf("%d uids and %d gids mapped; ws needs %d of each (/etc/subuid, /etc/subgid)", u, g, SubIDRange), Fix: fix}
 }
 
-func diskCheck(info podmanInfo) Check {
+func diskCheck(h Host, info podmanInfo) Check {
 	s := info.Store
-	if s.GraphRootAllocated == 0 || s.GraphRootUsed > s.GraphRootAllocated {
-		return Check{Name: "disk", Level: OK, Detail: "free space unknown (" + s.GraphRoot + ")"}
+	fix := fmt.Sprintf("free at least %d GiB (podman system prune removes unused images)", MinFreeBytes>>30)
+	known := s.GraphRootAllocated > 0 && s.GraphRootUsed <= s.GraphRootAllocated
+	var free uint64
+	d := "free space unknown (" + s.GraphRoot + ")"
+	if known {
+		free = s.GraphRootAllocated - s.GraphRootUsed
+		d = fmt.Sprintf("%.1f GiB free in %s", gib(free), s.GraphRoot)
 	}
-	free := s.GraphRootAllocated - s.GraphRootUsed
-	d := fmt.Sprintf("%.1f GiB free in %s", float64(free)/(1<<30), s.GraphRoot)
-	if free < MinFreeBytes {
-		return Check{Name: "disk", Level: Warn, Detail: d, Fix: fmt.Sprintf("free at least %d GiB (podman system prune removes unused images)", MinFreeBytes>>30)}
+	if w := h.WSL; w != nil {
+		// Inside WSL that figure is the virtual size of WSL's disk; what counts is the Windows drive that holds it.
+		if !w.Known {
+			d += "; inside WSL this is WSL's virtual disk: the real limit is the free space on the Windows drive that holds it (usually " + w.Drive + ")"
+			if known && free < MinFreeBytes {
+				return Check{Name: "disk", Level: Warn, Detail: d, Fix: fix}
+			}
+			return Check{Name: "disk", Level: OK, Detail: d}
+		}
+		d = fmt.Sprintf("%.1f GiB free on %s, which holds WSL's disk", gib(w.WindowsFree), w.Drive)
+		if known {
+			d += fmt.Sprintf(" (WSL's virtual disk: %.1f GiB free)", gib(free))
+		}
+		switch {
+		case w.WindowsFree < MinFreeBytes:
+			return Check{Name: "disk", Level: Warn, Detail: d, Fix: fmt.Sprintf("free at least %d GiB on %s (in Windows), "+
+				"or podman system prune inside WSL (WSL's disk does not give space back to Windows by itself)", MinFreeBytes>>30, w.Drive)}
+		case known && free < MinFreeBytes:
+			return Check{Name: "disk", Level: Warn, Detail: d, Fix: fix}
+		}
+		return Check{Name: "disk", Level: OK, Detail: d}
+	}
+	if known && free < MinFreeBytes {
+		return Check{Name: "disk", Level: Warn, Detail: d, Fix: fix}
 	}
 	return Check{Name: "disk", Level: OK, Detail: d}
 }
+
+func gib(b uint64) float64 { return float64(b) / (1 << 30) }
 
 func toolChecks(h Host) []Check {
 	var cs []Check

@@ -95,7 +95,7 @@ func runInit(args []string, stdout, _ io.Writer) error {
 	}
 	fmt.Fprintln(stdout, "== this machine")
 	var checks []ws.Check
-	for _, c := range ws.Doctor(ws.Host{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, LookPath: exec.LookPath, RT: ws.Podman{}}) {
+	for _, c := range ws.Doctor(ws.Host{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, LookPath: exec.LookPath, RT: ws.Podman{}, WSL: ws.DetectWSL()}) {
 		if c.Name != "config" { // what init is about to write
 			checks = append(checks, c)
 		}
