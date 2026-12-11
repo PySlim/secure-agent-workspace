@@ -71,4 +71,11 @@ case ":$PATH:" in
   *":$dir:"*) ;;
   *) echo "⚠ $dir is not in your PATH: add it to your shell's profile, e.g.  export PATH=\"$dir:\$PATH\"" ;;
 esac
-echo "Next: ws init   (checks this machine, asks a few questions and downloads the images)"
+# Same order as the README. Over an existing setup the next step is setting up this version's images instead.
+config="${WS_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/claude-ws/config}"
+if [ -f "$config" ]; then
+  echo "Next: ws upgrade --apply   (downloads this version's images and recreates the executor and the proxy)"
+else
+  echo "Next: ws doctor   (checks Podman, ids and disk, and says how to fix what is missing)"
+  echo "      ws init     (asks a few questions and downloads the images)"
+fi

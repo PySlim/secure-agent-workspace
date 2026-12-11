@@ -116,3 +116,22 @@ func TestDefaultMemory(t *testing.T) {
 		}
 	}
 }
+
+func TestInitExplainsSkillsOnlyWhenAsking(t *testing.T) {
+	e, out := initEnv(t, strings.Repeat("\n", 20), true)
+	if _, err := Init(e); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	hint, q := strings.Index(s, "A skill is a folder with a SKILL.md"), strings.Index(s, "Extra skills from")
+	if hint < 0 || q < 0 || hint > q {
+		t.Errorf("the skill hint must come right before the question:\n%s", s)
+	}
+	e, out = initEnv(t, "", false)
+	if _, err := Init(e); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "A skill is") {
+		t.Errorf("nothing is asked with --yes, so nothing is explained:\n%s", out.String())
+	}
+}

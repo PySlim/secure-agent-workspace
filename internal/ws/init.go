@@ -113,6 +113,9 @@ func Init(e InitEnv) (*Config, error) {
 	if !ok {
 		skills = strings.Join(detectSkills(skillsDir), " ")
 	}
+	if e.Ask { // people new to Claude Code do not know what a skill is, nor whether to answer anything
+		fmt.Fprintln(e.Out, "A skill is a folder with a SKILL.md that teaches Claude Code a task. Press Enter to keep the suggestion (fine for most people).")
+	}
 	v["WS_SKILLS"] = ask("Extra skills from "+skillsDir+" to mount (db, logbook and aws ship in the image)", skills)
 	// The defaults come from this machine's «git config --global»: say so, or they read like fixed personal data.
 	gitAsk := func(key, gitKey, q string) string {
