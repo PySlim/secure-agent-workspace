@@ -26,6 +26,7 @@ FROM registry.fedoraproject.org/fedora:45
 # llamada y sin archivos de configuración ni credenciales del sistema.
 RUN dnf -y upgrade --refresh \
  && dnf -y install --setopt=install_weak_deps=False awscli2 shadow-utils findutils util-linux \
+ && rpm -e sudo \
  && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5 \
  && aws --version
 # Identidades (uid/gid fijos e INTERNOS; el workspace usa el mismo --uidmap, así que coinciden):

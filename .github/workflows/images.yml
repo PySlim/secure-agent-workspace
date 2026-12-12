@@ -60,6 +60,8 @@ jobs:
           for i in "$N" "$N-egress" "$N-executor" "$N-runner"; do
             a=$(podman image inspect --format '{{.Architecture}}' "localhost/$i:latest")
             echo "$i: $a"; [ "$a" = "${{ matrix.arch }}" ]
+            podman run --rm --network none --entrypoint sh "localhost/$i:latest" -c '! command -v sudo' ||
+              { echo "$i has sudo (the Fedora base image ships it; the Containerfile must remove it)"; exit 1; }
           done
           run() { podman run --rm --network none --entrypoint sh "$@"; }
           run "localhost/$N:latest" -c 'set -e; [ "$(uname -m)" = ${{ matrix.uname }} ]

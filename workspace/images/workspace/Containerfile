@@ -7,7 +7,8 @@
 # Base Fedora: oficial y firmada para amd64 y arm64 (las imágenes de las releases se publican para las dos).
 FROM registry.fedoraproject.org/fedora:45
 
-# Sin sudo. Node 24 (LTS; el «nodejs» de Fedora 45 es la 22) con sus enlaces sin versión (node, npm, npx).
+# Sin sudo: la imagen base de Fedora lo trae y se quita (si un paquete lo necesitara, «rpm -e» falla).
+# Node 24 (LTS; el «nodejs» de Fedora 45 es la 22) con sus enlaces sin versión (node, npm, npx).
 # --allowerasing: la imagen base trae curl-minimal, que «curl» reemplaza.
 RUN dnf -y upgrade --refresh \
  && dnf -y install --allowerasing --setopt=install_weak_deps=False \
@@ -19,6 +20,7 @@ RUN dnf -y upgrade --refresh \
         nftables jq curl ca-certificates \
         ripgrep fd-find less vim-enhanced diffutils which procps-ng findutils tar gzip unzip shadow-utils \
         chromium liberation-fonts dejavu-sans-fonts \
+ && rpm -e sudo \
  && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5 \
  && node --version && npm --version && python --version
 

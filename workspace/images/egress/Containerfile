@@ -4,6 +4,7 @@
 FROM registry.fedoraproject.org/fedora:45
 RUN dnf -y upgrade --refresh \
  && dnf -y install --setopt=install_weak_deps=False tinyproxy \
+ && rpm -e sudo \
  && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5
 COPY --chmod=0644 allowed-domains.txt /etc/egress/allowed-domains.txt
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/egress-entrypoint
