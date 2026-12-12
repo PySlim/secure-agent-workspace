@@ -4,34 +4,29 @@
 # (~/.local, NPM_CONFIG_PREFIX); se actualiza solo, salvo que WS_CLAUDE_VERSION fije una versión.
 # Podman sin root, --uidmap 0:1:65536, usuario «claude» (uid/gid 1000) sin ninguna capacidad, en una red
 # INTERNA: la única salida es el proxy «egress» (HTTPS_PROXY) y el único servicio, el socket del ejecutor.
-FROM docker.io/library/archlinux:base
+# Base Fedora: oficial y firmada para amd64 y arm64 (las imágenes de las releases se publican para las dos).
+FROM registry.fedoraproject.org/fedora:45
 
-# Varios mirrors públicos: si uno falla, pacman pasa al siguiente en vez de abortar la construcción.
-RUN printf 'Server = %s/$repo/os/$arch\n' \
-        https://geo.mirror.pkgbuild.com \
-        https://fastly.mirror.pkgbuild.com \
-        https://losangeles.mirror.pkgbuild.com \
-        https://mirror.csclub.uwaterloo.ca/archlinux \
-      > /etc/pacman.d/mirrorlist
-
-# Sin base-devel: arrastra sudo. Solo compilador y utilidades sueltas.
-RUN pacman -Syu --noconfirm --needed --disable-download-timeout \
-        git github-cli openssh \
-        go gcc make pkgconf \
-        nodejs npm \
-        python python-pip uv \
+# Sin sudo. Node 24 (LTS; el «nodejs» de Fedora 45 es la 22) con sus enlaces sin versión (node, npm, npx).
+# --allowerasing: la imagen base trae curl-minimal, que «curl» reemplaza.
+RUN dnf -y upgrade --refresh \
+ && dnf -y install --allowerasing --setopt=install_weak_deps=False \
+        git gh openssh-clients \
+        golang gcc make pkgconf \
+        nodejs24 nodejs24-bin nodejs24-npm nodejs24-npm-bin \
+        python3 python3-pip python-unversioned-command uv \
         postgresql \
         nftables jq curl ca-certificates \
-        ripgrep fd less vim diffutils which procps-ng \
-        chromium ttf-liberation ttf-dejavu \
- && pacman -Scc --noconfirm \
- && rm -rf /var/cache/pacman/pkg/*
+        ripgrep fd-find less vim-enhanced diffutils which procps-ng findutils tar gzip unzip shadow-utils \
+        chromium liberation-fonts dejavu-sans-fonts \
+ && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5 \
+ && node --version && npm --version && python --version
 
 # Navegador sin pantalla para pruebas E2E y de accesibilidad (Playwright, Karma/ng test, axe, Lighthouse): las
-# descargas de Playwright no sirven aquí (Arch no está soportado y faltarían sus bibliotecas). El sandbox propio de
+# descargas de Playwright no sirven aquí (Fedora no está soportado y faltarían sus bibliotecas). El sandbox propio de
 # Chromium necesita espacios de nombres de usuario o setuid, que este contenedor no da: el aislamiento es el
 # contenedor (--no-sandbox). /dev/shm es pequeño (--disable-dev-shm-usage).
-RUN printf '#!/bin/sh\nexec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage "$@"\n' > /usr/local/bin/chromium-ws \
+RUN printf '#!/bin/sh\nexec /usr/bin/chromium-browser --no-sandbox --disable-dev-shm-usage "$@"\n' > /usr/local/bin/chromium-ws \
  && chmod 0755 /usr/local/bin/chromium-ws \
  && chromium-ws --headless --disable-gpu --dump-dom 'data:text/html,<p>ok</p>' | grep -q '<p>ok</p>'
 

@@ -184,13 +184,6 @@ func Doctor(h Host) []Check {
 		add(Check{Name: "oci runtime", Level: OK, Detail: rt})
 	}
 	add(diskCheck(h, info))
-	if h.GOARCH == "arm64" {
-		fix := "expect it to be slower; on Linux, install qemu-user-static (binfmt) so podman can run amd64 images"
-		if h.machine() {
-			fix = "expect it to be slower (the podman machine runs amd64 images through emulation)"
-		}
-		add(Check{Name: "architecture", Level: Warn, Detail: "arm64: the images are amd64 only and run emulated", Fix: fix})
-	}
 	cs = append(cs, toolChecks(h)...)
 	add(configCheck(h))
 	return cs

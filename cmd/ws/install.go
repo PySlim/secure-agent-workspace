@@ -14,22 +14,30 @@ import (
 	"example.com/secure-executor/internal/ws"
 )
 
-const buildUsage = "build [IMAGE] [--src DIR|URL] [--ref REF]  build the images yourself from a clone (for development)\n" +
-	"     IMAGE: all, egress, executor, runner, workspace   clone: --src, WS_SECEX_SRC or the current one"
+const buildUsage = "build [IMAGE] [--src DIR|URL] [--ref REF] [--platform LIST]  build the images yourself from a clone (for development)\n" +
+	"     IMAGE: all, egress, executor, runner, workspace   clone: --src, WS_SECEX_SRC or the current one\n" +
+	"     --platform linux/amd64,linux/arm64: one manifest list per image (what a release publishes; other\n" +
+	"     architectures run emulated, through qemu-user-static)"
 
 const pullUsage = "pull [all|workspace|egress|executor|runner]   download this release's images (pinned by digest)"
 
 const initUsage = "init [--yes]              guided configuration (executor mode, git identity, skills, limits), then the images"
 
 func runBuild(args []string, stdout, _ io.Writer) error {
-	var what, src, ref string
+	var what, src, ref, platforms string
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; {
-		case (a == "--src" || a == "--ref") && i+1 < len(args):
-			if a == "--src" {
+		case (a == "--src" || a == "--ref" || a == "--platform") && i+1 < len(args):
+			switch a {
+			case "--src":
 				src = args[i+1]
-			} else {
+			case "--ref":
 				ref = args[i+1]
+			default:
+				if err := ws.ValidPlatforms(args[i+1]); err != nil {
+					return err
+				}
+				platforms = args[i+1]
 			}
 			i++
 		case strings.HasPrefix(a, "-"):
@@ -56,7 +64,9 @@ func runBuild(args []string, stdout, _ io.Writer) error {
 		return err
 	}
 	defer s.Close()
-	return ws.NewBuilder(x, s).Build(what)
+	b := ws.NewBuilder(x, s)
+	b.Platforms = platforms
+	return b.Build(what)
 }
 
 func runPull(args []string, stdout, _ io.Writer) error {

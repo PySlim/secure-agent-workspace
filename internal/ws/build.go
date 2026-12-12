@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -156,6 +157,19 @@ type Builder struct {
 	X   *Executor
 	Src *Source
 	Git Git
+	// Platforms («linux/amd64,linux/arm64»): build every role for each and keep it as a manifest list under the
+	// role's name (what a release pushes). Empty: one image for this machine's architecture.
+	Platforms string
+}
+
+var platformsRe = regexp.MustCompile(`^[a-z0-9]+/[a-z0-9]+(/v[0-9]+)?(,[a-z0-9]+/[a-z0-9]+(/v[0-9]+)?)*$`)
+
+// ValidPlatforms checks a --platform list (os/arch[/variant], comma-separated).
+func ValidPlatforms(p string) error {
+	if !platformsRe.MatchString(p) {
+		return fmt.Errorf("--platform %q: give os/arch pairs separated by commas (e.g. linux/amd64,linux/arm64)", p)
+	}
+	return nil
 }
 
 // NewBuilder uses the real git.
@@ -165,8 +179,26 @@ func (b *Builder) images(role string) string {
 	return filepath.Join(b.Src.Dir, "workspace", "images", role)
 }
 
-func (b *Builder) podmanBuild(args ...string) error {
-	return b.X.RT.Interactive(append([]string{"build", "--label", "claude-ws.image=" + b.X.Cfg.Name}, args...)...)
+// podmanBuild builds the image name: a plain image, or with Platforms a manifest list with one image per platform.
+func (b *Builder) podmanBuild(name string, args ...string) error {
+	a := []string{"build", "--label", "claude-ws.image=" + b.X.Cfg.Name}
+	if b.Platforms == "" {
+		a = append(a, "-t", name)
+	} else {
+		// «--manifest» adds to an existing list: start from none, or a rebuild would keep the old images in it.
+		// A plain image of that name only loses the name (untag), so a container still using it is not touched.
+		if _, err := b.X.RT.Output("manifest", "exists", name); err == nil {
+			if _, err := b.X.RT.Output("manifest", "rm", name); err != nil {
+				return err
+			}
+		} else if _, err := b.X.RT.Output("image", "exists", name); err == nil {
+			if _, err := b.X.RT.Output("untag", name); err != nil {
+				return err
+			}
+		}
+		a = append(a, "--platform", b.Platforms, "--manifest", name)
+	}
+	return b.X.RT.Interactive(append(a, args...)...)
 }
 
 // Build builds «all» or one role. Claude Code is not in the workspace image: EnsureClaude installs it per project.
@@ -181,7 +213,10 @@ func (b *Builder) Build(what string) error {
 			return fmt.Errorf("build %s: %w", r, err)
 		}
 	}
-	b.X.PruneImages()
+	if b.Platforms == "" {
+		// The images of a manifest list have no name of their own: pruning could take them, so not after --platform.
+		b.X.PruneImages()
+	}
 	return nil
 }
 
@@ -189,11 +224,11 @@ func (b *Builder) build(role string) error {
 	c := b.X.Cfg
 	switch role {
 	case "workspace":
-		return b.podmanBuild("-t", c.Image, "--build-context", "skills="+filepath.Join(b.Src.Dir, "skill"), b.images("workspace"))
+		return b.podmanBuild(c.Image, "--build-context", "skills="+filepath.Join(b.Src.Dir, "skill"), b.images("workspace"))
 	case "executor":
 		return b.buildExecutor()
 	}
-	return b.podmanBuild("-t", c.RoleImage(role), b.images(role))
+	return b.podmanBuild(c.RoleImage(role), b.images(role))
 }
 
 // buildExecutor copies the executor's context and the committed code at Src.Ref (never uncommitted changes) into a
@@ -217,7 +252,7 @@ func (b *Builder) buildExecutor() error {
 		}
 	}
 	fmt.Fprintf(b.X.Out, "secure-executor: %s @ %s (%s)\n", b.Src.Dir, b.Src.Ref, ver)
-	return b.podmanBuild("-t", b.X.Cfg.ExecutorImage(), "--build-arg", "VERSION="+ver,
+	return b.podmanBuild(b.X.Cfg.ExecutorImage(), "--build-arg", "VERSION="+ver,
 		"--build-arg", "WS_IMAGE_LABEL="+b.X.Cfg.Name, ctx) // the build stage's label (see its Containerfile)
 }
 
