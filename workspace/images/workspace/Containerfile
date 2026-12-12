@@ -8,13 +8,14 @@
 FROM registry.fedoraproject.org/fedora:45
 
 # Sin sudo: la imagen base de Fedora lo trae y se quita (si un paquete lo necesitara, «rpm -e» falla).
-# Node 24 (LTS; el «nodejs» de Fedora 45 es la 22) con sus enlaces sin versión (node, npm, npx).
+# Node 26 (la LTS activa, la misma versión mayor que traía la imagen de Arch; el «nodejs» de Fedora 45 es la 22),
+# con sus enlaces sin versión (node, npm, npx).
 # --allowerasing: la imagen base trae curl-minimal, que «curl» reemplaza.
 RUN dnf -y upgrade --refresh \
  && dnf -y install --allowerasing --setopt=install_weak_deps=False \
         git gh openssh-clients \
         golang gcc make pkgconf \
-        nodejs24 nodejs24-bin nodejs24-npm nodejs24-npm-bin \
+        nodejs26 nodejs26-bin nodejs26-npm nodejs26-npm-bin \
         python3 python3-pip python-unversioned-command uv \
         postgresql \
         nftables jq curl ca-certificates \
