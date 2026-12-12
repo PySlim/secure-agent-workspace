@@ -29,9 +29,17 @@ RUN dnf -y upgrade --refresh \
 # descargas de Playwright no sirven aquí (Fedora no está soportado y faltarían sus bibliotecas). El sandbox propio de
 # Chromium necesita espacios de nombres de usuario o setuid, que este contenedor no da: el aislamiento es el
 # contenedor (--no-sandbox). /dev/shm es pequeño (--disable-dev-shm-usage).
+# Prueba de humo: no bajo emulación (otra arquitectura con qemu-user, en una release multi-arch), donde Chromium no
+# renderiza; el CI la pasa en las dos arquitecturas de forma nativa (.github/workflows/images.yml).
+ARG TARGETARCH
+ARG BUILDARCH
 RUN printf '#!/bin/sh\nexec /usr/bin/chromium-browser --no-sandbox --disable-dev-shm-usage "$@"\n' > /usr/local/bin/chromium-ws \
  && chmod 0755 /usr/local/bin/chromium-ws \
- && chromium-ws --headless --disable-gpu --dump-dom 'data:text/html,<p>ok</p>' | grep -q '<p>ok</p>'
+ && if [ -n "$TARGETARCH" ] && [ -n "$BUILDARCH" ] && [ "$TARGETARCH" != "$BUILDARCH" ]; then \
+      echo "chromium-ws: smoke test skipped (emulated $TARGETARCH build on $BUILDARCH)"; \
+    else \
+      chromium-ws --headless --disable-gpu --dump-dom 'data:text/html,<p>ok</p>' | grep -q '<p>ok</p>'; \
+    fi
 
 # git autentica GitHub con gh, que toma el token de GH_TOKEN («ws secret github»); sin token, solo lo público.
 RUN git config --system credential.https://github.com.helper '' \
