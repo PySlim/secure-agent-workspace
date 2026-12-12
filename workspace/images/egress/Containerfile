@@ -1,12 +1,11 @@
 # Proxy de salida del espacio de trabajo: tinyproxy con lista de DOMINIOS (y sus subdominios).
 # Es el único contenedor con pata en la red interna del workspace y en una red con salida.
-FROM docker.io/library/archlinux:base
-RUN printf 'Server = %s/$repo/os/$arch\n' \
-        https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com \
-        https://losangeles.mirror.pkgbuild.com https://mirror.csclub.uwaterloo.ca/archlinux \
-      > /etc/pacman.d/mirrorlist \
- && pacman -Syu --noconfirm --needed --disable-download-timeout tinyproxy \
- && pacman -Scc --noconfirm && rm -rf /var/cache/pacman/pkg/*
+# Base Fedora: oficial y firmada para amd64 y arm64 (las imágenes de las releases se publican para las dos).
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y upgrade --refresh \
+ && dnf -y install --setopt=install_weak_deps=False tinyproxy \
+ && rpm -e sudo \
+ && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5
 COPY --chmod=0644 allowed-domains.txt /etc/egress/allowed-domains.txt
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/egress-entrypoint
 EXPOSE 8888

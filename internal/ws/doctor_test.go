@@ -92,14 +92,13 @@ func TestDoctorMachine(t *testing.T) {
 	}
 }
 
-func TestDoctorArm64Warns(t *testing.T) {
-	h := Host{GOOS: "linux", GOARCH: "arm64", LookPath: lookAll, RT: fakeRuntime{"info --format json": goodInfo}}
-	if l := levels(Doctor(h)); l["architecture"] != Warn {
-		t.Errorf("arm64 runs the amd64 images emulated: %v", l)
-	}
-	h.GOARCH = "amd64"
-	if _, ok := levels(Doctor(h))["architecture"]; ok {
-		t.Error("no architecture line on amd64")
+func TestDoctorNoArchitectureWarning(t *testing.T) {
+	// The images are published for amd64 and arm64: neither runs emulated.
+	for _, arch := range []string{"amd64", "arm64"} {
+		h := Host{GOOS: "linux", GOARCH: arch, LookPath: lookAll, RT: fakeRuntime{"info --format json": goodInfo}}
+		if _, ok := levels(Doctor(h))["architecture"]; ok {
+			t.Errorf("no architecture line on %s", arch)
+		}
 	}
 }
 

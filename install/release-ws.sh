@@ -7,11 +7,17 @@
 # Output (default ./ws-release/VERSION): ws-{linux,darwin,windows}-{amd64,arm64}[.exe], install.sh, install.ps1,
 # SHA256SUMS and RELEASE-NOTES.md, ready for «gh release create» (printed at the end, not run).
 #
-# Requirements: a clean tree (the release is exactly a commit), an amd64 machine (archlinux:base, the images' base,
-# is amd64 only) and, for --push, «podman login ghcr.io» with a token that has write:packages.
+# The images are multi-arch (one manifest list per image, linux/amd64 and linux/arm64; base Fedora): the architecture
+# that is not this machine's is built through emulation, so it needs qemu-user-static with its binfmt handlers
+# (Arch: pacman -S qemu-user-static qemu-user-static-binfmt · Fedora: dnf install qemu-user-static ·
+#  Ubuntu: apt install qemu-user-static). Only the RUN steps are emulated: the executor is cross-compiled.
+#
+# Requirements: a clean tree (the release is exactly a commit) and, for --push, «podman login ghcr.io» with a token that
+# has write:packages.
 # Variables: WS_RELEASE_REPO=OWNER/REPO (default: the «origin» remote) · WS_RELEASE_REGISTRY=ghcr.io/owner
 #            WS_RELEASE_IMAGE_PREFIX=name (default: the repository's name; images NAME, NAME-egress, -executor, -runner)
 #            WS_RELEASE_REUSE_IMAGES=1 (skip the build: reuse the images of an earlier run, e.g. to retry a push)
+#            WS_RELEASE_PLATFORMS=linux/amd64,linux/arm64 (default)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,7 +38,14 @@ OUT="${OUT:-$PWD/ws-release/$VER}"
 case "$OUT" in /*) ;; *) OUT="$PWD/$OUT" ;; esac
 
 [ -z "$(git status --porcelain)" ] || die "the tree has uncommitted or untracked changes: a release is exactly one commit"
-[ "$(uname -m)" = x86_64 ] || die "the images are amd64 only (archlinux:base): build the release on an x86_64 machine"
+PLATFORMS="${WS_RELEASE_PLATFORMS:-linux/amd64,linux/arm64}"
+[[ "$PLATFORMS" =~ ^linux/(amd64|arm64)(,linux/(amd64|arm64))*$ ]] || die "WS_RELEASE_PLATFORMS: linux/amd64 and/or linux/arm64, separated by commas"
+host=$(uname -m)
+for p in ${PLATFORMS//,/ }; do
+  case "${p#linux/}" in amd64) q=x86_64 ;; arm64) q=aarch64 ;; esac
+  [ "$q" = "$host" ] || [ -e "/proc/sys/fs/binfmt_misc/qemu-$q" ] ||
+    die "building $p on this $host machine needs emulation: install qemu-user-static with its binfmt handlers (see the top of this script)"
+done
 COMMIT=$(git rev-parse HEAD)
 
 REPO="${WS_RELEASE_REPO:-}"
@@ -63,7 +76,7 @@ export WS_CONFIG="$TMP/config"
 if [ "${WS_RELEASE_REUSE_IMAGES:-}" = 1 ]; then
   echo "== reusing the images of an earlier run"
 else
-  "$TMP/ws" build all --src "$PWD" --ref "$COMMIT"
+  "$TMP/ws" build all --src "$PWD" --ref "$COMMIT" --platform "$PLATFORMS"
 fi
 
 declare -A LOCAL=([egress]="localhost/$NAME-egress:latest" [executor]="localhost/$NAME-executor:latest"
@@ -72,17 +85,21 @@ declare -A REMOTE=([egress]="$REG/$PFX-egress" [executor]="$REG/$PFX-executor"
                    [workspace]="$REG/$PFX" [runner]="$REG/$PFX-runner")
 ROLES=(egress executor workspace runner)
 for r in "${ROLES[@]}"; do
-  podman image exists "${LOCAL[$r]}" || die "missing ${LOCAL[$r]} (run without WS_RELEASE_REUSE_IMAGES)"
-  podman tag "${LOCAL[$r]}" "${REMOTE[$r]}:$VER"
+  podman manifest exists "${LOCAL[$r]}" || die "missing the manifest list ${LOCAL[$r]} (run without WS_RELEASE_REUSE_IMAGES)"
+  for p in ${PLATFORMS//,/ }; do
+    podman manifest inspect "${LOCAL[$r]}" | grep -q "\"architecture\": \"${p#linux/}\"" || die "${LOCAL[$r]} has no $p image"
+  done
 done
 # Claude Code must not be in the published workspace image («ws claude» installs it per project): refuse if it is.
-if podman run --rm --network none --entrypoint sh "${LOCAL[workspace]}" -c 'command -v claude || ls -d /usr/lib/node_modules/@anthropic-ai 2>/dev/null' | grep -q .; then
-  die "the workspace image contains Claude Code: it is Anthropic's software and is not redistributed in the images"
-fi
+for p in ${PLATFORMS//,/ }; do
+  if podman run --rm --platform "$p" --network none --entrypoint sh "${LOCAL[workspace]}" -c 'command -v claude || ls -d /usr/lib/node_modules/@anthropic-ai /usr/local/lib/node_modules/@anthropic-ai 2>/dev/null' | grep -q .; then
+    die "the workspace image ($p) contains Claude Code: it is Anthropic's software and is not redistributed in the images"
+  fi
+done
 
 if [ "$PUSH" != 1 ]; then
   echo
-  echo "Dry run: the images are built and tagged as ${REMOTE[workspace]}…:$VER; nothing was pushed."
+  echo "Dry run: the images are built ($PLATFORMS) as ${LOCAL[workspace]}…; nothing was pushed."
   echo "Publish with: install/release-ws.sh $VER --push"
   exit 0
 fi
@@ -92,8 +109,9 @@ podman login --get-login "${REG%%/*}" >/dev/null 2>&1 || die "not logged in to $
 REL=""
 declare -A DIGEST
 for r in "${ROLES[@]}"; do
-  echo "== push ${REMOTE[$r]}:$VER"
-  podman push --digestfile "$TMP/digest" "${REMOTE[$r]}:$VER"
+  echo "== push ${REMOTE[$r]}:$VER ($PLATFORMS)"
+  # The digest of the manifest list: on each machine podman pulls the image of its own architecture from it.
+  podman manifest push --all --digestfile "$TMP/digest" "${LOCAL[$r]}" "docker://${REMOTE[$r]}:$VER"
   d=$(cat "$TMP/digest")
   [[ "$d" =~ ^sha256:[0-9a-f]{64}$ ]] || die "unexpected digest for $r: $d"
   DIGEST[$r]=$d
@@ -136,7 +154,7 @@ done
   echo "ws init"
   echo '```'
   echo
-  echo "Images (amd64; on Apple silicon and arm64 they run emulated), pinned by digest in the binaries:"
+  echo "Images (multi-arch: ${PLATFORMS//,/, }), pinned by digest in the binaries:"
   echo
   for r in "${ROLES[@]}"; do echo "- \`${REMOTE[$r]}@${DIGEST[$r]}\` ($r)"; done
 } > "$OUT/RELEASE-NOTES.md"

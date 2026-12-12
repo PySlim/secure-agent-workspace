@@ -1,0 +1,78 @@
+name: Images
+# Builds the four images (egress, executor, workspace, runner) with «ws build» on an amd64 and an arm64 runner, natively,
+# and checks each one runs on its architecture. Releases publish both (install/release-ws.sh, one manifest list per
+# image); this catches a Containerfile that only works on one of them. Nothing is pushed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workspace/images/**"
+      - "skill/**"
+      - "internal/ws/build.go"
+      - "cmd/ws/install.go"
+      - ".github/workflows/images.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "workspace/images/**"
+      - "skill/**"
+      - "internal/ws/build.go"
+      - "cmd/ws/install.go"
+      - ".github/workflows/images.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: build and run (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, uname: x86_64, runner: ubuntu-24.04 }
+          - { arch: arm64, uname: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      N: claude-ws-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build ws
+        run: go build -mod=vendor -trimpath -o "$RUNNER_TEMP/ws" ./cmd/ws
+      - name: ws build all
+        run: |
+          export WS_CONFIG="$RUNNER_TEMP/ws-ci.config"
+          printf "WS_NAME=%s\nWS_EXECUTOR=container\nWS_SKILLS=''\n" "$N" > "$WS_CONFIG"
+          podman --version
+          "$RUNNER_TEMP/ws" build all --src "$PWD"
+      - name: Every image is ${{ matrix.arch }} and runs
+        run: |
+          set -euo pipefail
+          for i in "$N" "$N-egress" "$N-executor" "$N-runner"; do
+            a=$(podman image inspect --format '{{.Architecture}}' "localhost/$i:latest")
+            echo "$i: $a"; [ "$a" = "${{ matrix.arch }}" ]
+            podman run --rm --network none --entrypoint sh "localhost/$i:latest" -c '! command -v sudo' ||
+              { echo "$i has sudo (the Fedora base image ships it; the Containerfile must remove it)"; exit 1; }
+          done
+          run() { podman run --rm --network none --entrypoint sh "$@"; }
+          run "localhost/$N:latest" -c 'set -e; [ "$(uname -m)" = ${{ matrix.uname }} ]
+            git --version; gh --version | head -1; go version; node --version; npm --version; python --version
+            uv --version; psql --version; rg --version | head -1; fd --version; jq --version
+            chromium-ws --headless --disable-gpu --dump-dom "data:text/html,<p>ok</p>" | grep -q "<p>ok</p>"
+            [ "$(id -u)" = 1000 ] && ! command -v claude && ! command -v sudo'
+          run --user 0 "localhost/$N-executor:latest" -c 'set -e; aws --version; command -v setpriv
+            /usr/local/sbin/secure-executor-ctl version
+            id secex; getent group secure-exec-admin'
+          run "localhost/$N-runner:latest" -c 'set -e; tofu version
+            find /opt/tofu/mirror -name "*linux_${{ matrix.arch }}*" | grep -q .
+            ! find /opt/tofu/mirror -name "*linux_*" | grep -v "linux_${{ matrix.arch }}" | grep -q .'
+          run "localhost/$N-egress:latest" -c 'tinyproxy -v'

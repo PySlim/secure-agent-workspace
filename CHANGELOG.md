@@ -4,6 +4,8 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The pr
 
 ## [Unreleased]
 ### Changed
+- **The images are multi-arch: linux/amd64 and linux/arm64.** On Apple silicon Macs and arm64 Linux they no longer run emulated. Their base is now **Fedora 45** instead of Arch Linux, which is published for x86_64 only; the software in them is the same (Node.js is the 24 LTS). `ws doctor` no longer warns on arm64. Each release publishes one manifest list per image, and `ws` keeps pinning it by digest: Podman pulls the image of its machine's architecture ([#24](https://github.com/PySlim/secure-agent-workspace/issues/24)).
+- `ws build --platform linux/amd64,linux/arm64` builds every image for each platform as a manifest list (what `install/release-ws.sh` now publishes; the architecture that is not the machine's is built through `qemu-user-static`). The executor is cross-compiled, not emulated. A new CI workflow builds the four images natively on an amd64 and an arm64 runner and checks that each runs.
 - `install.sh` and `install.ps1` end with the README's order: `ws doctor`, then `ws init`. Installed over an existing setup (a `ws` configuration already exists), they say `ws upgrade --apply` instead, which pulls that version's images and recreates the executor and the proxy; `ws init` would only ask the setup questions again ([#20](https://github.com/PySlim/secure-agent-workspace/issues/20)).
 - `ws init` says what a skill is (a folder with a `SKILL.md` that teaches Claude Code a task) before asking for extra skills, and that pressing Enter keeps the suggestion ([#21](https://github.com/PySlim/secure-agent-workspace/issues/21)).
 ### Fixed

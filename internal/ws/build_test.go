@@ -208,3 +208,58 @@ func TestPullReleaseImages(t *testing.T) {
 		t.Error("a release image must be pinned by digest")
 	}
 }
+
+func TestBuildPlatformsMakesManifestLists(t *testing.T) {
+	dir := sourceRepo(t)
+	rt := &recRuntime{}
+	x, _ := newTestExecutor(rt)
+	n := x.Cfg.Name
+	// egress: a list from an earlier run (removed first) · workspace: a plain image (only untagged) · the rest: nothing
+	rt.fail = map[string]bool{
+		"manifest exists localhost/" + n + ":latest":          true,
+		"manifest exists localhost/" + n + "-executor:latest": true,
+		"manifest exists localhost/" + n + "-runner:latest":   true,
+		"image exists localhost/" + n + "-executor:latest":    true,
+		"image exists localhost/" + n + "-runner:latest":      true,
+	}
+	s, _ := FindSource(GitCLI, dir, "", "")
+	b := NewBuilder(x, s)
+	b.Platforms = "linux/amd64,linux/arm64"
+	if err := b.Build("all"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"manifest rm localhost/" + n + "-egress:latest",
+		"untag localhost/" + n + ":latest",
+	} {
+		if !hasCall(rt.calls, want) {
+			t.Errorf("want %q in %v", want, rt.calls)
+		}
+	}
+	builds := 0
+	for _, c := range rt.calls {
+		if strings.HasPrefix(c, "TTY build ") {
+			builds++
+			if !strings.Contains(c, " --platform linux/amd64,linux/arm64 --manifest localhost/"+n) || strings.Contains(c, " -t ") {
+				t.Errorf("a multi-platform build makes a manifest list, not a tag: %s", c)
+			}
+		}
+		if strings.HasPrefix(c, "untag localhost/"+n+"-") || strings.HasPrefix(c, "manifest rm localhost/"+n+":") {
+			t.Errorf("only what exists is cleared: %s", c)
+		}
+		if strings.HasPrefix(c, "image prune") {
+			t.Errorf("pruning could remove the lists' images (they have no name): %s", c)
+		}
+	}
+	if builds != 4 {
+		t.Errorf("want 4 builds: %v", rt.calls)
+	}
+	for _, bad := range []string{"", "amd64", "linux/amd64,", "linux/amd64 linux/arm64", "--x"} {
+		if ValidPlatforms(bad) == nil {
+			t.Errorf("%q must be refused", bad)
+		}
+	}
+	if ValidPlatforms("linux/arm64/v8,linux/amd64") != nil {
+		t.Error("os/arch/variant is valid")
+	}
+}

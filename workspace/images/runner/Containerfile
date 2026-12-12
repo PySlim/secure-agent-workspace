@@ -1,18 +1,18 @@
 # Contenedor DESECHABLE para el plan y el apply de los cambios de Terraform (M5, nivel 2). Lo lanza «ws tf apply ID» en el host
 # del operador, uno nuevo por fase, con solo las credenciales temporales de esa fase. OpenTofu (MPL-2.0) con un ESPEJO de
 # proveedores: solo se pueden instalar los proveedores de providers.tf (sin descargas en el plan ni en el apply).
-FROM docker.io/library/archlinux:base
-RUN printf 'Server = %s/$repo/os/$arch\n' \
-        https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com \
-        https://losangeles.mirror.pkgbuild.com https://mirror.csclub.uwaterloo.ca/archlinux \
-      > /etc/pacman.d/mirrorlist \
- && pacman -Syu --noconfirm --needed --disable-download-timeout opentofu ca-certificates \
- && pacman -Scc --noconfirm && rm -rf /var/cache/pacman/pkg/* \
+FROM registry.fedoraproject.org/fedora:45
+RUN dnf -y upgrade --refresh \
+ && dnf -y install --setopt=install_weak_deps=False opentofu ca-certificates shadow-utils findutils \
+ && rpm -e sudo \
+ && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5 \
  && tofu version
 COPY providers.tf /opt/tofu/providers/providers.tf
-RUN cd /opt/tofu/providers && tofu providers mirror -platform=linux_amd64 /opt/tofu/mirror && rm -rf .terraform* \
+# El espejo lleva los proveedores de la arquitectura de la imagen (amd64 o arm64; bajo emulación, uname da la emulada).
+RUN case "$(uname -m)" in x86_64) a=amd64 ;; aarch64) a=arm64 ;; *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;; esac \
+ && cd /opt/tofu/providers && tofu providers mirror -platform=linux_$a /opt/tofu/mirror && rm -rf .terraform* \
  && find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
- && useradd --uid 1000 --user-group --no-create-home --home-dir /tmp --shell /usr/bin/nologin runner
+ && useradd --uid 1000 --user-group --no-create-home --home-dir /tmp --shell /usr/sbin/nologin runner
 COPY --chmod=0644 tofurc /etc/tofurc
 COPY --chmod=0755 tf-run.sh /usr/local/bin/tf-run
 ENV TF_CLI_CONFIG_FILE=/etc/tofurc TF_IN_AUTOMATION=1 TF_INPUT=0 CHECKPOINT_DISABLE=1 HOME=/tmp TF_DATA_DIR=/tmp/tfdata

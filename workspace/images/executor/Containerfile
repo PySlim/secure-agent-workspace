@@ -1,44 +1,42 @@
 # secure-executor en contenedor (sin root en el host). Se compila desde el código fuente, que «ws build»
 # copia en src/ (git archive de una referencia concreta: nunca cambios sin commit).
-FROM docker.io/library/archlinux:base AS build
+# La etapa de compilación corre en la arquitectura de la máquina que construye ($BUILDPLATFORM) y compila de forma
+# cruzada para la de la imagen ($TARGETARCH): una release multi-arch no emula el compilador.
+FROM --platform=$BUILDPLATFORM registry.fedoraproject.org/fedora:45 AS build
 # «podman build --label» only labels the final image: this stage gets the label too, so «ws build» can prune what it
 # leaves behind (about 1 GB per build) with «podman image prune --filter label=claude-ws.image=…».
 ARG WS_IMAGE_LABEL=
 LABEL claude-ws.image=$WS_IMAGE_LABEL
-RUN printf 'Server = %s/$repo/os/$arch\n' \
-        https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com \
-        https://losangeles.mirror.pkgbuild.com https://mirror.csclub.uwaterloo.ca/archlinux \
-      > /etc/pacman.d/mirrorlist \
- && pacman -Syu --noconfirm --needed --disable-download-timeout go \
- && pacman -Scc --noconfirm
+RUN dnf -y install --setopt=install_weak_deps=False golang \
+ && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5
 COPY src/ /src/
 WORKDIR /src
 ARG VERSION=dev
-# Mismas banderas que install/dist.sh (dependencias vendorizadas, sin red).
-RUN export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor \
+ARG TARGETOS
+ARG TARGETARCH
+# Mismas banderas que install/dist.sh (dependencias vendorizadas, sin red). GOARCH vacío = la de esta etapa.
+RUN export CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-} \
  && LDF="-s -w -X main.version=$VERSION -X main.toolVersion=$VERSION" \
  && for spec in secure-executor:./cmd/executor secure-exec:./cmd/cli secure-exec-admin:./cmd/admin secure-executor-ctl:./cmd/secexctl; do \
       go build -trimpath -buildvcs=false -ldflags "$LDF" -o "/out/${spec%%:*}" "${spec#*:}" || exit 1; \
     done
 
-FROM docker.io/library/archlinux:base
+FROM registry.fedoraproject.org/fedora:45
 # AWS CLI v2 para las conexiones «aws» (internal/awscli): la ejecuta el demonio, sin shell, con un rol asumido por
 # llamada y sin archivos de configuración ni credenciales del sistema.
-RUN printf 'Server = %s/$repo/os/$arch\n' \
-        https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild.com \
-        https://losangeles.mirror.pkgbuild.com https://mirror.csclub.uwaterloo.ca/archlinux \
-      > /etc/pacman.d/mirrorlist \
- && pacman -Syu --noconfirm --needed --disable-download-timeout aws-cli-v2 \
- && pacman -Scc --noconfirm && rm -rf /var/cache/pacman/pkg/* \
+RUN dnf -y upgrade --refresh \
+ && dnf -y install --setopt=install_weak_deps=False awscli2 shadow-utils findutils util-linux \
+ && rpm -e sudo \
+ && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5 \
  && aws --version
 # Identidades (uid/gid fijos e INTERNOS; el workspace usa el mismo --uidmap, así que coinciden):
 #   secex 1100 = servicio · secure-exec 1000 = grupo del socket del agente (= gid de «claude» en el workspace)
 #   secure-exec-admin 1101 = canal de aprobación (root del contenedor = aprobador; solo vía «podman exec»)
 RUN groupadd -g 1000 secure-exec && groupadd -g 1101 secure-exec-admin \
- && useradd -u 1100 -g secure-exec -G secure-exec-admin -M -d / -s /usr/bin/nologin secex \
+ && useradd -u 1100 -g secure-exec -G secure-exec-admin -M -d / -s /usr/sbin/nologin secex \
  && usermod -aG secure-exec-admin root \
  && install -d -m 0755 /opt/secex/skel \
- && printf '%s\n' 'root:x:0:0::/root:/bin/sh' 'secex:x:1100:1000::/:/usr/bin/nologin' 'claude:x:1000:1000::/:/usr/bin/nologin' > /opt/secex/skel/passwd \
+ && printf '%s\n' 'root:x:0:0::/root:/bin/sh' 'secex:x:1100:1000::/:/usr/sbin/nologin' 'claude:x:1000:1000::/:/usr/sbin/nologin' > /opt/secex/skel/passwd \
  && printf '%s\n' 'root:x:0:' 'secure-exec:x:1000:claude' 'secure-exec-admin:x:1101:root' > /opt/secex/skel/group \
  && find / -xdev -type f -perm /6000 -exec chmod a-s {} +
 COPY --from=build /out/secure-executor /usr/local/libexec/secure-executor
