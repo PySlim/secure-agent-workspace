@@ -14,6 +14,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/sijms/go-ora/v3/network"
@@ -50,17 +51,23 @@ func parseArgs(raw string, want int) ([]any, *connector.Failure) {
 }
 
 // exec abre la conexión, la sesión de SOLO LECTURA y ejecuta la operación.
-func (c *Connector) exec(ctx context.Context, conn connections.Connection, plan dialPlan, cfg *tls.Config, r request) (connector.ReadResult, *connector.Failure) {
+func (c *Connector) exec(ctx context.Context, conn connections.Connection, plan dialPlan, cfg *tls.Config, r request, connected *atomic.Bool) (connector.ReadResult, *connector.Failure) {
 	start := time.Now()
 	db, f := c.open(plan, cfg)
 	if f != nil {
 		return connector.ReadResult{}, f
 	}
 	defer db.Close()
-	cx, err := db.Conn(ctx)
+	// La apertura tiene su propio plazo: el CONNECT TIMEOUT del controlador solo cubre el dial TCP, y go-ora deja de
+	// vigilar este contexto en cuanto la conexión queda abierta.
+	cctx, ccancel := context.WithTimeout(ctx, connectTimeout)
+	cx, err := db.Conn(cctx)
+	timedOut := errors.Is(cctx.Err(), context.DeadlineExceeded)
+	ccancel()
 	if err != nil {
-		return connector.ReadResult{}, c.classify(err)
+		return connector.ReadResult{}, c.classifyConnect(ctx, err, timedOut)
 	}
+	connected.Store(true)
 	defer func() {
 		cc, cf := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cf()
@@ -564,6 +571,20 @@ var oraCodeMsg = map[int]struct {
 	1652:  {502, "database_error", "error del servidor Oracle (ORA-01652)"},
 }
 
+// classifyConnect clasifica un fallo al ABRIR la conexión. Un plazo agotado aquí es connect_timeout, nunca
+// statement_timeout: no se llegó a ejecutar nada. timedOut indica que venció el plazo de la apertura; go-ora puede
+// devolver entonces un error de socket cerrado en lugar del del contexto.
+func (c *Connector) classifyConnect(ctx context.Context, err error, timedOut bool) *connector.Failure {
+	var ne net.Error
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled), errors.Is(err, context.Canceled):
+		return fail(499, ErrCanceled, "la consulta fue cancelada")
+	case timedOut, errors.Is(ctx.Err(), context.DeadlineExceeded), errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
+		return fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
+	}
+	return c.classify(err)
+}
+
 // classify traduce un error a un rechazo público SIN reproducir texto del controlador (que puede citar host, usuario o DSN).
 // Solo viaja un texto fijo y, para errores de consulta, el mensaje ORA-xxxxx de Oracle, depurado y acotado.
 func (c *Connector) classify(err error) *connector.Failure {
@@ -594,7 +615,7 @@ func (c *Connector) classify(err error) *connector.Failure {
 	case strings.Contains(low, "unknown authority"), strings.Contains(low, "certificate"), strings.Contains(low, "x509"), strings.Contains(low, "tls:"):
 		return fail(502, ErrTLSFailed, "no se pudo establecer TLS verificado con el servidor")
 	case errors.As(err, &ne) && ne.Timeout():
-		return fail(504, "connect_timeout", "se agotó el tiempo de conexión")
+		return fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
 	case strings.Contains(low, "refused"), strings.Contains(low, "no such host"), strings.Contains(low, "unreachable"):
 		return fail(502, ErrConnectFailed, "no se pudo conectar con el servidor")
 	case strings.Contains(low, "asn1"), strings.Contains(low, "pkcs12"), strings.Contains(low, "wallet"):

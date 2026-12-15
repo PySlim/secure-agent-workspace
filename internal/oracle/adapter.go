@@ -60,7 +60,8 @@ func (d dialPlan) GoString() string { return "[plan de conexión Oracle]" }
 func (d dialPlan) dsn() string {
 	q := url.Values{}
 	q.Set("FAST LOGIN", "false") // OBLIGATORIO (F5-B)
-	q.Set("CONNECT TIMEOUT", "5")
+	// CONNECT TIMEOUT solo acota el dial TCP; la apertura completa la acota exec con connectTimeout
+	q.Set("CONNECT TIMEOUT", strconv.Itoa(int(connectTimeout/time.Second)))
 	// Las fechas DATE/TIMESTAMP no llevan zona: sin esto el controlador las etiqueta con la zona del SERVIDOR (deducida de SYSTIMESTAMP) y
 	// la representación dependería del reloj del servidor. Con UTC fijo, «zona distinta de UTC» identifica sin ambigüedad un TIMESTAMP WITH TIME ZONE.
 	q.Set("SERVER LOCATION", "UTC")

@@ -26,6 +26,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"example.com/secure-executor/internal/auth"
@@ -62,7 +63,9 @@ func PolicyOp(policyOp string) (connector.Op, bool) {
 }
 
 const (
-	connectTimeout = 5 * time.Second
+	// connectTimeout acota la APERTURA de la conexión (TCP, TLS, negociación TNS y autenticación): con un ejecutor lejos
+	// de la base son muchos viajes de ida y vuelta y un reenvío TCP suma al menos 1 s; con 5 s fallaba de forma intermitente.
+	connectTimeout = 15 * time.Second
 	maxConcurrent  = 2
 	maxCatalogRows = 500
 	maxErrMsg      = 300
@@ -82,6 +85,7 @@ const (
 	ErrTLSFailed       = "tls_verification_failed"
 	ErrTLSUnavailable  = "tls_not_available"
 	ErrConnectFailed   = "connect_failed"
+	ErrConnectTimeout  = "connect_timeout"
 	ErrConnectionLost  = "connection_lost"
 	ErrStmtTimeout     = "statement_timeout"
 	ErrCanceled        = "canceled"
@@ -317,13 +321,14 @@ func (c *Connector) run(ctx context.Context, conn connections.Connection, key co
 	budget := time.Duration(r.lim.StatementTimeoutMs)*time.Millisecond + connectTimeout
 	wctx, cancel := context.WithTimeout(ctx, budget)
 	done := make(chan outcome, 1)
+	var connected atomic.Bool // la conexión llegó a abrirse: distingue connect_timeout de statement_timeout
 	go func() {
 		defer release()
 		defer cancel()
 		if plan.release != nil {
 			defer plan.release()
 		}
-		res, f := c.exec(wctx, conn, plan, cfg, r)
+		res, f := c.exec(wctx, conn, plan, cfg, r, &connected)
 		done <- outcome{res, f}
 	}()
 	select {
@@ -341,6 +346,9 @@ func (c *Connector) run(ctx context.Context, conn connections.Connection, key co
 	case <-time.After(hardGrace):
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return connector.ReadResult{}, fail(499, ErrCanceled, "la consulta fue cancelada")
+		}
+		if !connected.Load() {
+			return connector.ReadResult{}, fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
 		}
 		return connector.ReadResult{}, fail(504, ErrStmtTimeout, "se superó el tiempo máximo de la consulta")
 	}
