@@ -6,4 +6,5 @@
 - Esquemas: solo los habilitados para la conexión (`db schema list`); el `search_path` es `pg_catalog` + esos esquemas. Califica `esquema.tabla` si hay duda.
 - Tipos: `numeric` exacto (sin redondeo), `timestamptz` en UTC, `bytea` en hexadecimal, `jsonb` normalizado por PostgreSQL, `NULL` ≠ cadena vacía.
 - Si una consulta tarda demasiado (`statement_timeout`) o espera un bloqueo (`lock_timeout`), acótala o reintenta más tarde.
+- `connect_timeout`: no se pudo abrir la conexión a tiempo (red lenta o caída) y **no se ejecutó nada**. No reescribas la consulta ni la migración por eso: reintenta más tarde y, si persiste, avisa al usuario.
 - Escrituras: solo `db change prepare` (JSON estructurado, tabla con clave primaria, `expected_rows` ≤ 100); la credencial de escritura es otra y solo la usa el sistema tras la aprobación de un operador. Una conexión de **producción** nunca admite escrituras.

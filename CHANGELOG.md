@@ -3,6 +3,9 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Fixed
+- **PostgreSQL: a connection that could not be opened in time was reported as `statement_timeout`.** It is now `connect_timeout`. Nothing had run in the database, but the error read as a slow statement, so an agent would rewrite a migration or seed that was never the problem. Migrations already send the whole script in one round trip, so the number of statements does not matter.
+- **PostgreSQL: the connect timeout goes from 5 to 15 seconds.** It covers DNS, TCP, TLS and authentication: 7–8 round trips before anything runs. With an executor far from the database (a laptop and RDS in another region), one TCP retransmission was enough to fail an operation intermittently.
 
 ## [0.4.0-rc9] — 2026-12-12 (release candidate)
 Native images for **Apple silicon and arm64 Linux**: every image is published for linux/amd64 and linux/arm64, now built on Fedora 45. Also the installers' next step, a `ws init` that explains skills, and `ws doctor` measuring the right disk inside WSL. Upgrading from rc8: `ws upgrade` (all four images are new; it asks before recreating workspaces in use).
