@@ -796,6 +796,64 @@ func TestCredencialesInvalidasYDestinosEquivocados(t *testing.T) {
 	expectFail(t, f, ErrCredential)
 }
 
+// Un servidor que acepta TCP y no responde nunca (handshake que no termina): agotar el plazo al CONECTAR es
+// connect_timeout, nunca statement_timeout (no se llegó a ejecutar nada).
+func TestPlazoAgotadoAlConectarNoEsStatementTimeout(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	var held []net.Conn
+	var mu sync.Mutex
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			mu.Lock()
+			held = append(held, c)
+			mu.Unlock()
+		}
+	}()
+	defer func() {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, c := range held {
+			c.Close()
+		}
+	}()
+	e := newEnv(t, opts{port: l.Addr().(*net.TCPAddr).Port})
+	for _, op := range []connector.Op{OpTest, OpQuery} {
+		ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+		start := time.Now()
+		_, f := e.readCtx(ctx, op, map[string]string{"sql": "SELECT 1"})
+		cancel()
+		if f == nil || f.Tag != ErrConnectTimeout {
+			t.Fatalf("%s: se esperaba %s, llegó %v", op, ErrConnectTimeout, f)
+		}
+		if d := time.Since(start); d > 3*time.Second {
+			t.Fatalf("%s: el plazo del llamador no se respetó (%v)", op, d)
+		}
+	}
+}
+
+func TestClasificacionDeFallosAlConectar(t *testing.T) {
+	c := New(Options{})
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"plazo agotado": {fmt.Errorf("connect: %w", context.DeadlineExceeded), ErrConnectTimeout},
+		"cancelado":     {fmt.Errorf("connect: %w", context.Canceled), ErrCanceled},
+	} {
+		if f := c.classifyConnect(tc.err); f == nil || f.Tag != tc.want {
+			t.Errorf("%s: %v", name, f)
+		}
+	}
+}
+
 func closedPort(t *testing.T) int {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")

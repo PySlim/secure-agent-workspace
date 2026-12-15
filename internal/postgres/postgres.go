@@ -59,7 +59,10 @@ const (
 )
 
 const (
-	connectTimeout   = 5 * time.Second
+	// connectTimeout cubre TODA la conexión (DNS, TCP, TLS y autenticación SCRAM): con un ejecutor lejos de la base
+	// (p. ej. un portátil y RDS en otra región) son 7-8 viajes de ida y vuelta, y un reenvío TCP suma al menos 1 s;
+	// con 5 s las conexiones fallaban de forma intermitente.
+	connectTimeout   = 15 * time.Second
 	maxConcurrent    = 2   // consultas simultáneas por conexión
 	fetchBatch       = 200 // filas por FETCH
 	maxCatalogRows   = 500 // listados de catálogo
@@ -78,6 +81,7 @@ const (
 	ErrTLSFailed       = "tls_verification_failed"
 	ErrTLSUnavailable  = "tls_not_available"
 	ErrConnectFailed   = "connect_failed"
+	ErrConnectTimeout  = "connect_timeout"
 	ErrConnectionLost  = "connection_lost"
 	ErrStmtTimeout     = "statement_timeout"
 	ErrLockTimeout     = "lock_timeout"
@@ -463,7 +467,7 @@ func (c *Connector) connectAs(ctx context.Context, conn connections.Connection, 
 	cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
 	pc, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, c.classify(err)
+		return nil, c.classifyConnect(err)
 	}
 	return pc, nil
 }
@@ -730,6 +734,15 @@ func columns(tx pgx.Tx, fds []pgconn.FieldDescription) []Column {
 // ---------- errores ----------
 
 // classify traduce un error a un rechazo público SIN revelar host, puerto, usuario ni credenciales.
+// classifyConnect clasifica un fallo al ABRIR la conexión. Un plazo agotado aquí es connect_timeout, nunca
+// statement_timeout: no se llegó a ejecutar nada, y confundirlos lleva a reescribir consultas que no eran el problema.
+func (c *Connector) classifyConnect(err error) *connector.Failure {
+	if !errors.Is(err, context.Canceled) && (errors.Is(err, context.DeadlineExceeded) || pgconn.Timeout(err)) {
+		return fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
+	}
+	return c.classify(err)
+}
+
 func (c *Connector) classify(err error) *connector.Failure {
 	var ve *tls.CertificateVerificationError
 	var ua x509.UnknownAuthorityError
@@ -777,10 +790,10 @@ func (c *Connector) classify(err error) *connector.Failure {
 	case strings.Contains(strings.ToLower(err.Error()), "tls error"), strings.Contains(strings.ToLower(err.Error()), "certificate"):
 		return fail(502, ErrTLSFailed, "no se pudo establecer TLS con el servidor")
 	case errors.As(err, &ne) && ne.Timeout():
-		return fail(504, "connect_timeout", "se agotó el tiempo de conexión")
+		return fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
 	}
 	if pgconn.Timeout(err) {
-		return fail(504, "connect_timeout", "se agotó el tiempo de conexión")
+		return fail(504, ErrConnectTimeout, "se agotó el tiempo de conexión")
 	}
 	if strings.Contains(strings.ToLower(err.Error()), "conn closed") || strings.Contains(strings.ToLower(err.Error()), "conn busy") || strings.Contains(strings.ToLower(err.Error()), "unexpected eof") {
 		return fail(502, ErrConnectionLost, "se perdió la conexión con el servidor")
