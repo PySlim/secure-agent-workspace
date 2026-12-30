@@ -4,7 +4,7 @@ Projects whose visual tests (`toHaveScreenshot`) were recorded in the official P
 (`mcr.microsoft.com/playwright`) cannot reuse those screenshots with the workspace's own Chromium: browser build and
 fonts differ, so every comparison fails by a few hundred pixels without any real change. Regenerating them in the
 workspace would break the CI that uses the container. There is no Docker in a workspace, but Playwright can run the
-**browser** elsewhere: in that same image, as a [service](../../workspace/README.md) of the project.
+**browser** elsewhere: in that same image, as a [service](../../workspace/README.en.md) of the project.
 
 ```
 workspace (tests, dev server on 127.0.0.1)  ──ws://pw:3000──►  service «pw» (official image, browsers)
