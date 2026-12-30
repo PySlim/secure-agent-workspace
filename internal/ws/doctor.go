@@ -36,6 +36,8 @@ type Host struct {
 	ConfigPath string
 	// WSL is set when ws runs inside WSL (DetectWSL); nil elsewhere.
 	WSL *WSLHost
+	// TinyproxyProfile is set when the host has an active AppArmor profile for tinyproxy (TinyproxyProfile).
+	TinyproxyProfile bool
 }
 
 // WSLHost is what the doctor knows about the Windows side when ws runs inside WSL. WSL's disk is a virtual disk
@@ -186,7 +188,7 @@ func Doctor(h Host) []Check {
 	add(diskCheck(h, info))
 	cs = append(cs, toolChecks(h)...)
 	add(configCheck(h))
-	return cs
+	return append(cs, egressChecks(h)...)
 }
 
 func machineCheck(h Host) (Check, bool) {

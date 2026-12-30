@@ -90,7 +90,8 @@ func runDoctor(args []string, stdout, _ io.Writer) error {
 	}
 	cfg, _ := ws.DefaultConfigPath()
 	fmt.Fprintf(stdout, "ws %s (%s/%s)\n\n", version, runtime.GOOS, runtime.GOARCH)
-	failed := ws.RenderDoctor(stdout, ws.Doctor(ws.Host{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, LookPath: exec.LookPath, RT: ws.Podman{}, WSL: ws.DetectWSL(), ConfigPath: cfg}))
+	failed := ws.RenderDoctor(stdout, ws.Doctor(ws.Host{GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, LookPath: exec.LookPath, RT: ws.Podman{}, WSL: ws.DetectWSL(),
+		TinyproxyProfile: ws.TinyproxyProfile("/"), ConfigPath: cfg}))
 	if n := upgradeNotice(); n != "" {
 		fmt.Fprintf(stdout, "\n%s\n", n)
 	}

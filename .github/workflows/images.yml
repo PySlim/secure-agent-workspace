@@ -75,4 +75,4 @@ jobs:
           run "localhost/$N-runner:latest" -c 'set -e; tofu version
             find /opt/tofu/mirror -name "*linux_${{ matrix.arch }}*" | grep -q .
             ! find /opt/tofu/mirror -name "*linux_*" | grep -v "linux_${{ matrix.arch }}" | grep -q .'
-          run "localhost/$N-egress:latest" -c 'tinyproxy -v'
+          run "localhost/$N-egress:latest" -c '/usr/local/libexec/ws-egress-proxy -v && ! command -v tinyproxy'

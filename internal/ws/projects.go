@@ -252,9 +252,20 @@ func (x *Executor) EnsureWorkspace(p *Project) error {
 	return nil
 }
 
-// EnsureInfra starts the shared containers (executor, egress) when they exist but are stopped.
+// EnsureInfra starts the shared containers (executor, egress) when they exist but are stopped, and checks that the
+// proxy works.
 func (x *Executor) EnsureInfra() error {
-	for _, c := range []string{x.Cfg.ExecutorContainer(), x.Cfg.EgressContainer()} {
+	if err := x.ensureStarted(x.Cfg.ExecutorContainer(), x.Cfg.EgressContainer()); err != nil {
+		return err
+	}
+	return x.waitEgress()
+}
+
+// EnsureExecutor starts only the executor, for what needs no internet (removing a project).
+func (x *Executor) EnsureExecutor() error { return x.ensureStarted(x.Cfg.ExecutorContainer()) }
+
+func (x *Executor) ensureStarted(containers ...string) error {
+	for _, c := range containers {
 		switch ContainerState(x.RT, c) {
 		case "running":
 		case "absent":

@@ -167,7 +167,7 @@ func (x *Executor) StartShared() error {
 	return x.startEgress()
 }
 
-// startEgress starts the egress proxy, creating it (with the current domain list) if needed.
+// startEgress starts the egress proxy, creating it (with the current domain list) if needed, and checks that it stays up.
 func (x *Executor) startEgress() error {
 	_, err := x.startOrCreate(x.Cfg.EgressContainer(), x.Cfg.EgressImage(), func() ([]string, error) {
 		out, err := x.RT.Output("network", "inspect", x.Cfg.InternalNetwork(), "--format", "{{range .Subnets}}{{.Subnet}} {{end}}")
@@ -176,7 +176,10 @@ func (x *Executor) startEgress() error {
 		}
 		return EgressArgs(x.Cfg, strings.TrimSpace(out)), nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return x.waitEgress()
 }
 
 // waitExecutor waits up to 30 s for the executor's agent socket.

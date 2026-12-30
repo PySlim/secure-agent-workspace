@@ -3,6 +3,12 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Fixed
+- **The egress proxy stopped at start on hosts with an AppArmor profile for tinyproxy**, and the workspaces had no way out. **Ubuntu 26.04 ships that profile enabled**, so the quick start failed there. The profile attaches to `/usr/bin/tinyproxy`, also inside the rootless container, and does not let it read its configuration. The image now runs it from `/usr/local/libexec/ws-egress-proxy`. Needs the new egress image ([#36](https://github.com/PySlim/secure-agent-workspace/issues/36)).
+- `ws start` said «executor and proxy running» when the proxy had stopped. It now waits until the proxy accepts connections; if it stopped, it fails and shows its last log lines. `ws project add`, `ws claude` and the other commands that need the proxy check it too.
+- `ws project add` does not try to clone while the proxy is down, and suggests replacing the GitHub token only when GitHub refused the access, not for proxy or DNS errors.
+### Added
+- `ws doctor` reports an egress proxy that stopped by itself and, while the installed image is affected, a host AppArmor profile for tinyproxy.
 
 ## [0.4.0-rc10] — 2026-12-14 (release candidate)
 Database connections that are slow to open no longer look like slow statements, and get more time. Upgrading from rc9: `ws upgrade` (the executor is new, and so is the workspace image, which carries the `db` skill; it asks before recreating workspaces in use). Nothing changes inside the workspaces: projects' files, the home volume and Claude Code's login are kept.

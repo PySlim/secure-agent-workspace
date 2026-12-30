@@ -2,11 +2,16 @@
 # Es el único contenedor con pata en la red interna del workspace y en una red con salida.
 # Base Fedora: oficial y firmada para amd64 y arm64 (las imágenes de las releases se publican para las dos).
 FROM registry.fedoraproject.org/fedora:45
+# tinyproxy se mueve (no vale un enlace: AppArmor resuelve los enlaces) porque el perfil de AppArmor que traen algunas
+# distribuciones se aplica a /usr/bin/tinyproxy, también dentro del contenedor, y no le deja leer /run/egress (#36).
 RUN dnf -y upgrade --refresh \
  && dnf -y install --setopt=install_weak_deps=False tinyproxy \
  && rpm -e sudo \
+ && install -d /usr/local/libexec && mv /usr/bin/tinyproxy /usr/local/libexec/ws-egress-proxy \
  && dnf clean all && rm -rf /var/cache/dnf /var/cache/libdnf5
 COPY --chmod=0644 allowed-domains.txt /etc/egress/allowed-domains.txt
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/egress-entrypoint
+# ws doctor distingue por esta etiqueta las imágenes ya corregidas (internal/ws/egress.go).
+LABEL claude-ws.egress-proxy=/usr/local/libexec/ws-egress-proxy
 EXPOSE 8888
 ENTRYPOINT ["/usr/local/bin/egress-entrypoint"]

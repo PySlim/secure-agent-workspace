@@ -197,6 +197,19 @@ func TestTokenStatus(t *testing.T) {
 	}
 }
 
+// failingRuntime is a fakeRuntime where some commands fail after printing something.
+type failingRuntime struct {
+	fakeRuntime
+	fails map[string]string // "args joined by space" → output of the failed command
+}
+
+func (f failingRuntime) Output(args ...string) (string, error) {
+	if out, ok := f.fails[strings.Join(args, " ")]; ok {
+		return out, errors.New("failed")
+	}
+	return f.fakeRuntime.Output(args...)
+}
+
 func TestCloneReposContinuesAndExplains(t *testing.T) {
 	cfg, err := configFrom("/cfg", map[string]string{"WS_EXECUTOR": "container"})
 	if err != nil {
@@ -204,11 +217,13 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 	}
 	p := &Project{Name: "acme", UID: 1002}
 	in := "exec --workdir /workspace -e GIT_TERMINAL_PROMPT=0 " + p.Container(cfg) + " "
-	rt := fakeRuntime{
-		in + "test -d /workspace/done":                                    "",
-		in + "git clone https://github.com/acme-org/ok.git /workspace/ok": "",
+	private := "exec -e GIT_TERMINAL_PROMPT=0 -e LC_ALL=C " + p.Container(cfg) + ` sh -c git ls-remote "$1" HEAD 2>&1 sh https://github.com/acme-org/private.git`
+	rt := failingRuntime{fakeRuntime{
+		"container inspect --format {{.State.Status}} " + cfg.EgressContainer(): "running\n",
+		in + "test -d /workspace/done":                                          "",
+		in + "git clone https://github.com/acme-org/ok.git /workspace/ok":       "",
 		// acme-org/private: its clone is missing from the fake, so it fails
-	}
+	}, map[string]string{private: "fatal: could not read Username for 'https://github.com': terminal prompts disabled"}}
 	var out strings.Builder
 	x := &Executor{Cfg: cfg, RT: rt, Out: &out, Project: p}
 	err = x.CloneRepos([]string{"acme-org/private", "acme-org/done", "acme-org/ok"})
@@ -220,7 +235,7 @@ func TestCloneReposContinuesAndExplains(t *testing.T) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
 	}
-	rt["secret exists "+p.GitHubSecret(cfg)] = ""
+	rt.fakeRuntime["secret exists "+p.GitHubSecret(cfg)] = ""
 	if err := x.CloneRepos([]string{"acme-org/private"}); err == nil || !strings.Contains(err.Error(), "token reaches them") {
 		t.Errorf("with a token: err = %v", err)
 	}
