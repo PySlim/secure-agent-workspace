@@ -66,7 +66,7 @@ source <(ws completion bash)    # ~/.bashrc
 source <(ws completion zsh)     # ~/.zshrc
 ```
 
-`ws help` lists every command. Full guide (currently in Spanish): [workspace/README.md](workspace/README.md); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
+`ws help` lists every command. Full guide: [workspace/README.en.md](workspace/README.en.md) ([Spanish](workspace/README.md)); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
 
 ## How it works: secure-executor
 

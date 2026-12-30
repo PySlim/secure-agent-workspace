@@ -1,5 +1,7 @@
 # secure-agent-workspace
 
+[English version](README.en.md)
+
 Espacio de trabajo aislado para Claude Code, **sin root**: el agente trabaja sin pedir permisos dentro de
 un contenedor sin capacidades, sale a internet solo por un proxy con lista de dominios y llega a bases de
 datos y servicios únicamente a través de **secure-executor**, sin conocer contraseñas. Las aprobaciones
@@ -145,8 +147,8 @@ ws project add OWNER/REPO
   `secure-exec aws change prepare …` para escrituras de la lista, que se aprueban con `ws approve`;
   `secure-exec aws tf prepare --dir infra --name X` para Terraform.
 - **En tu equipo:** `ws tf apply ID` ejecuta el plan en un contenedor desechable con el rol de lectura y te lo muestra.
-  Si escribes la frase, aplica ese plan en otro contenedor nuevo con el rol de despliegue. La imagen se construye con
-  `ws build runner`.
+  Si escribes la frase, aplica ese plan en otro contenedor nuevo con el rol de despliegue. La imagen (`runner`) viene
+  con la versión publicada; desde un clon se construye con `ws build runner`.
 
 ## Configuración (`ws init`)
 
@@ -157,7 +159,7 @@ ws project add OWNER/REPO
 | `WS_SECEX_SRC` / `WS_SECEX_REF` | solo para `ws build`: clon de secure-executor (ruta o URL) y referencia | — / `HEAD` |
 | `WS_SKILLS` | skills de `~/.claude/skills` montadas (solo lectura) | las que tengan `SKILL.md` |
 | `WS_GIT_NAME` / `WS_GIT_EMAIL` | autor de los commits dentro | `git config --global` |
-| `WS_MEMORY` / `WS_PIDS` | límites del workspace | `8g` / `4096` |
+| `WS_MEMORY` / `WS_PIDS` | límites del workspace | `8g`, o la mitad de la memoria del equipo si es menos (mínimo `2g`) / `4096` |
 | `WS_EXTRA_DOMAINS` | dominios (y subdominios) añadidos a la salida permitida; se gestiona con `ws domain add\|rm` | — |
 
 Tras editarla a mano: `ws recreate` (conserva volúmenes); `ws domain` no lo necesita. Otro entorno: `WS_CONFIG=/ruta/config ws …`.
@@ -194,12 +196,14 @@ Tras editarla a mano: `ws recreate` (conserva volúmenes); `ws domain` no lo nec
 
 ## Desinstalación
 
+Esto borra el `/workspace` de los proyectos y las credenciales guardadas: antes, sube o copia lo que quieras conservar.
+
 ```
 ws project rm NOMBRE --volumes          # cada proyecto: workspace, agente y volúmenes
 podman secret rm <WS_NAME>-NOMBRE-github
 ws rm
 podman volume rm <WS_NAME>-secex-root <WS_NAME>-secex-state <WS_NAME>-agent-sock <WS_NAME>-secex-bin
 podman network rm <WS_NAME>-int <WS_NAME>-ext
-podman rmi localhost/<WS_NAME> localhost/<WS_NAME>-executor localhost/<WS_NAME>-egress localhost/<WS_NAME>-runner   # las de ws build
-podman images --format '{{.Repository}}@{{.Digest}}' | grep '/claude-ws' | xargs -r podman rmi   # las de ws pull (ghcr.io/OWNER/claude-ws*)
+podman rmi localhost/<WS_NAME> localhost/<WS_NAME>-executor localhost/<WS_NAME>-egress localhost/<WS_NAME>-runner
+podman images --format '{{.Repository}}@{{.Digest}}' | grep '^ghcr.io/pyslim/secure-agent-workspace' | xargs -r podman rmi   # las de ws pull
 ```

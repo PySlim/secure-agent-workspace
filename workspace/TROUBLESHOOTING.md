@@ -105,7 +105,7 @@ Find the AWS connection of the project (`ENGINE aws`):
 
 | What you see | What is missing | Fix |
 |---|---|---|
-| No AWS connection for the project | The manifest's connection was never applied | `ws project plan OWNER/REPO` (or `--file .claude-ws.yaml` from a clone): it should list the connection as new. Then `ws project add` with the same arguments. If the plan does not show it, add it to `.claude-ws.yaml` (see the [AWS section of the README](README.md) and [examples/claude-ws.example.yaml](../examples/claude-ws.example.yaml)) |
+| No AWS connection for the project | The manifest's connection was never applied | `ws project plan OWNER/REPO` (or `--file .claude-ws.yaml` from a clone): it should list the connection as new. Then `ws project add` with the same arguments. If the plan does not show it, add it to `.claude-ws.yaml` (see the [AWS section of the guide](README.en.md#aws-reads-writes-with-approval-and-terraform) and [examples/claude-ws.example.yaml](../examples/claude-ws.example.yaml)) |
 | `ENABLED no` | It was disabled, often automatically because its test failed when it was added | Fix the cause (step 2), then `ws conn enable ALIAS` |
 | `AGENTS (none)`, or the agent has no AWS profile | The agent was not granted `call` | Set `agent: read` (or more) in the manifest and run `ws project add` again, or by hand: `ws grant PROJECT ALIAS call` |
 | `MATERIAL PROBLEM: …` | The executor lacks the connection's secret | `ws conn rm ALIAS`, then `ws project add` again and type the secret key when asked |
