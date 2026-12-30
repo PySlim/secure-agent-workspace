@@ -3,6 +3,9 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+
+## [0.4.0-rc11] — 2026-12-30 (release candidate)
+`ws` works on **Ubuntu 26.04**, where the egress proxy stopped at start and the workspaces had no internet, and `ws` now notices when the proxy is down. Upgrading from rc10: `ws upgrade` (the egress image is the one that changes; the others are rebuilt from the same sources; it asks before recreating workspaces in use). If you disabled the host's AppArmor profile for tinyproxy as a workaround, you can enable it again after upgrading: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md#the-egress-proxy-does-not-stay-up). Projects' files, the home volume and Claude Code's login are kept.
 ### Fixed
 - **The egress proxy stopped at start on hosts with an AppArmor profile for tinyproxy**, and the workspaces had no way out. **Ubuntu 26.04 ships that profile enabled**, so the quick start failed there. The profile attaches to `/usr/bin/tinyproxy`, also inside the rootless container, and does not let it read its configuration. The image now runs it from `/usr/local/libexec/ws-egress-proxy`. Needs the new egress image ([#36](https://github.com/PySlim/secure-agent-workspace/issues/36)).
 - `ws start` said «executor and proxy running» when the proxy had stopped. It now waits until the proxy accepts connections; if it stopped, it fails and shows its last log lines. `ws project add`, `ws claude` and the other commands that need the proxy check it too.
