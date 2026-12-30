@@ -206,6 +206,33 @@ Los dominios que declara el manifiesto de un proyecto (`allowed_domains`) los of
 `ws domain ls` muestra los que aún faltan. Un dominio que necesitan todos va en `images/egress/allowed-domains.txt`
 (una imagen de egress nueva).
 
+### El proxy de salida no se mantiene en marcha
+
+`ws start` falla con `the egress proxy stopped` y muestra las últimas líneas de su registro (hasta la 0.4.0-rc10 decía
+que todo estaba en marcha, y los clones fallaban con `Could not resolve proxy: claude-ws-egress`). `ws status` muestra
+`egress … exited`.
+
+Si el registro dice `Could not open config file "/run/egress/tinyproxy.conf"`, el host tiene un perfil de AppArmor para
+tinyproxy (`/etc/apparmor.d/tinyproxy`; no hace falta que tinyproxy esté instalado), que también se aplica dentro del
+contenedor. `ws doctor` avisa de ello. Las imágenes de egress posteriores a la 0.4.0-rc10 ejecutan el proxy desde otra
+ruta, a la que el perfil no se aplica: actualiza con `ws upgrade`. Para seguir con una imagen anterior, desactiva el
+perfil, salvo que el host use su propio tinyproxy:
+
+```
+sudo mkdir -p /etc/apparmor.d/disable
+sudo ln -s /etc/apparmor.d/tinyproxy /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/tinyproxy
+ws start
+ws status      # egress: running
+```
+
+Para deshacerlo después de actualizar:
+
+```
+sudo rm /etc/apparmor.d/disable/tinyproxy
+sudo apparmor_parser -r /etc/apparmor.d/tinyproxy
+```
+
 ## 6. El agente pide Docker, o un servicio no arranca
 
 En el workspace no hay motor de contenedores, a propósito: Docker o Podman ahí serían una salida hacia el host. Lo

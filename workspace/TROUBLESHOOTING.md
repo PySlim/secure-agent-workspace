@@ -201,6 +201,32 @@ Domains a project's manifest declares (`allowed_domains`) are offered by `ws pro
 lists those still missing. A domain everyone needs belongs in `images/egress/allowed-domains.txt` (a new egress
 image).
 
+### The egress proxy does not stay up
+
+`ws start` fails with `the egress proxy stopped` and shows its last log lines (up to 0.4.0-rc10 it said that everything
+was running, and clones failed with `Could not resolve proxy: claude-ws-egress`). `ws status` shows `egress … exited`.
+
+If the log says `Could not open config file "/run/egress/tinyproxy.conf"`, the host has an AppArmor profile for
+tinyproxy (`/etc/apparmor.d/tinyproxy`; tinyproxy itself need not be installed), and it also applies inside the
+container. `ws doctor` warns about it. Egress images after 0.4.0-rc10 run the proxy from another path, which the profile
+does not match: update with `ws upgrade`. To keep an older image, disable the profile, unless the host runs a tinyproxy
+of its own:
+
+```
+sudo mkdir -p /etc/apparmor.d/disable
+sudo ln -s /etc/apparmor.d/tinyproxy /etc/apparmor.d/disable/
+sudo apparmor_parser -R /etc/apparmor.d/tinyproxy
+ws start
+ws status      # egress: running
+```
+
+To undo it after updating:
+
+```
+sudo rm /etc/apparmor.d/disable/tinyproxy
+sudo apparmor_parser -r /etc/apparmor.d/tinyproxy
+```
+
 ## 6. The agent asks for Docker, or a service does not start
 
 There is no container runtime in a workspace, on purpose: Docker or Podman there would be a way out to the host.

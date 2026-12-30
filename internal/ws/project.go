@@ -378,7 +378,12 @@ func (x *Executor) CloneRepos(repos []string) error {
 	if x.Project == nil {
 		return ErrNoProject
 	}
+	if s := ContainerState(x.RT, x.Cfg.EgressContainer()); s != "running" {
+		return fmt.Errorf("not cloned: %s\n  the egress proxy is not running (%s): see «ws logs egress», run «ws start»,\n"+
+			"  then run «ws project add» again (it clones only what is missing)", strings.Join(repos, ", "), s)
+	}
 	var failed []string
+	why := map[cloneFailure]bool{}
 	for _, r := range repos {
 		url := r
 		if !strings.Contains(r, "://") {
@@ -395,18 +400,26 @@ func (x *Executor) CloneRepos(repos []string) error {
 		if err := x.RT.Interactive(append(in, "git", "clone", url, "/workspace/"+dir)...); err != nil {
 			fmt.Fprintf(x.Out, "  ✗ %s not cloned (%v)\n", r, err)
 			failed = append(failed, r)
+			why[x.whyNotCloned(url)] = true
 		}
 	}
 	if len(failed) == 0 {
 		return nil
 	}
-	name, why := "PROJECT", "check that the project's GitHub token reaches them (fine-grained scope, expiry) and replace it if needed:"
-	if x.Project != nil {
-		name = x.Project.Name
-		if x.TokenSecret(x.Project) == "" {
-			why = "the workspace has no GitHub token:"
-		}
+	msg := "not cloned: " + strings.Join(failed, ", ")
+	if why[cloneNetwork] {
+		msg += "\n  the workspace could not reach the server through the egress proxy: see «ws status» and «ws logs egress»" +
+			"\n  (a refused domain is allowed with «ws domain add DOMAIN»)"
 	}
-	return fmt.Errorf("not cloned: %s\n  %s ws secret github %s, then ws project recreate %s,\n  then run «ws project add» again (it clones only what is missing)",
-		strings.Join(failed, ", "), why, name, name)
+	if why[cloneAccess] {
+		hint := "check that the project's GitHub token reaches them (fine-grained scope, expiry) and replace it if needed:"
+		if x.TokenSecret(x.Project) == "" {
+			hint = "the workspace has no GitHub token:"
+		}
+		msg += fmt.Sprintf("\n  %s ws secret github %s, then ws project recreate %s", hint, x.Project.Name, x.Project.Name)
+	}
+	if why[cloneOther] {
+		msg += "\n  see git's message above"
+	}
+	return errors.New(msg + "\n  then run «ws project add» again (it clones only what is missing)")
 }

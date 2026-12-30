@@ -287,7 +287,7 @@ func projectRemove(args []string, stdout io.Writer) error {
 		return fmt.Errorf("no project %q", args[0])
 	}
 	x := &ws.Executor{Cfg: cfg, RT: ws.Podman{}, Out: stdout, Now: time.Now, Project: p}
-	if err := x.EnsureInfra(); err != nil {
+	if err := x.EnsureExecutor(); err != nil {
 		return err
 	}
 	ids, err := x.Identities()

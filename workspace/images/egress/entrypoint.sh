@@ -22,4 +22,4 @@ done
   for n in ${WS_PROXY_ALLOW:-}; do echo "Allow $n"; done
 } > "$CONF"
 echo "egress: $(wc -l < "$FILTER") dominio(s) permitidos; clientes: ${WS_PROXY_ALLOW:-todos}"
-exec tinyproxy -d -c "$CONF"
+exec /usr/local/libexec/ws-egress-proxy -d -c "$CONF"
