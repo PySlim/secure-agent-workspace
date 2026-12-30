@@ -58,6 +58,14 @@ ws pending | ws approve ID | ws reject ID # approve the agent's writes from the 
 ws reconcile [ID]                         # a write with an unknown result: the executor checks, you confirm
 ```
 To update later: `ws upgrade` (or `ws upgrade --check` to only look). It downloads the newest release's binary (with `gh` when it is installed and logged in, which also reaches a private repository; plain HTTPS otherwise), checks it against `SHA256SUMS`, replaces itself (keeping the old one as `ws.previous`), then pulls that release's images and recreates the executor and the proxy. Workspaces in use are recreated only if you agree, since that cuts their Claude sessions; your configuration, projects, tokens, connections and `/workspace` are kept. `ws doctor` says when a newer release exists.
+
+Shell completion (commands, options and project names; in releases after 0.4.0-rc11): add the line for your shell to its startup file, after the one that puts `~/.local/bin` in your `PATH`, and open a new terminal.
+
+```
+source <(ws completion bash)    # ~/.bashrc
+source <(ws completion zsh)     # ~/.zshrc
+```
+
 `ws help` lists every command. Full guide: [workspace/README.en.md](workspace/README.en.md) ([Spanish](workspace/README.md)); auditing and troubleshooting: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md); manifest reference: [examples/claude-ws.example.yaml](examples/claude-ws.example.yaml).
 
 ## How it works: secure-executor

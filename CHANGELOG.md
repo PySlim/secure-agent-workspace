@@ -3,6 +3,8 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Added
+- `ws completion bash|zsh` prints a completion script for the commands, their subcommands and options, and the project names. To enable it, add `source <(ws completion bash)` to `~/.bashrc`, or `source <(ws completion zsh)` to `~/.zshrc` ([#7](https://github.com/PySlim/secure-agent-workspace/issues/7)).
 
 ## [0.4.0-rc11] — 2026-12-30 (release candidate)
 `ws` works on **Ubuntu 26.04**, where the egress proxy stopped at start and the workspaces had no internet, and `ws` now notices when the proxy is down. Upgrading from rc10: `ws upgrade` (the egress image is the one that changes; the others are rebuilt from the same sources; it asks before recreating workspaces in use). If you disabled the host's AppArmor profile for tinyproxy as a workaround, you can enable it again after upgrading: [workspace/TROUBLESHOOTING.md](workspace/TROUBLESHOOTING.md#the-egress-proxy-does-not-stay-up). Projects' files, the home volume and Claude Code's login are kept.
