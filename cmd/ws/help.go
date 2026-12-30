@@ -49,6 +49,7 @@ var helpSections = []helpSection{
 		"@upgrade",
 		"@pull",
 		"@build",
+		"@completion",
 		"@version",
 	}},
 }
