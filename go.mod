@@ -3,7 +3,7 @@ module example.com/secure-executor
 go 1.27.5
 
 require (
-	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jackc/pgx/v5 v5.14.1
 	github.com/sijms/go-ora/v3 v3.0.1
 	go.yaml.in/yaml/v3 v3.0.6
 )
