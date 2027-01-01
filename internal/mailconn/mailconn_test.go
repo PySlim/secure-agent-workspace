@@ -359,6 +359,7 @@ func TestClaveDeAplicacionDeGmail(t *testing.T) {
 	c := New(Options{Red: secrets.Default()})
 	for _, x := range []struct{ host, in, out string }{
 		{"imap.gmail.com", "abcd efgh ijkl mnop", "abcdefghijklmnop"},
+		{"imap.gmail.com", "abcd\u00a0efgh\u00a0ijkl\u00a0mnop", "abcdefghijklmnop"},
 		{"imap.gmail.com", "una clave con espacios", "una clave con espacios"},
 		{"imap.zoho.com", "abcd efgh ijkl mnop", "abcd efgh ijkl mnop"},
 	} {

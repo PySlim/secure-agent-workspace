@@ -300,7 +300,7 @@ func (c *Connector) password(host string, key connector.Secret) (string, *connec
 	}
 	c.red.Add(pw)
 	if strings.EqualFold(host, connections.GmailIMAPHost) {
-		if p := strings.ReplaceAll(pw, " ", ""); len(p) == 16 {
+		if p := strings.Join(strings.Fields(pw), ""); len(p) == 16 { // Fields también quita los espacios duros de una web
 			pw = p
 			c.red.Add(pw)
 		}
