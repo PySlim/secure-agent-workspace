@@ -1181,7 +1181,7 @@ func TestElDestinoSeVerificaContraLaSesionReal(t *testing.T) {
 
 // ---------- dependencias: mitigaciones de los avisos de pgx v5.7.4 (ver docs F3) ----------
 
-// SCRAM (x/text/secure/precis) con una contraseña UTF-8 no ASCII funciona; una no válida NUNCA llega al normalizador.
+// SCRAM (SASLprep de pgx, con x/text/unicode/norm) con una contraseña UTF-8 no ASCII funciona; una no válida NUNCA llega al normalizador.
 func TestContrasenaNoASCIIYUTF8Invalido(t *testing.T) {
 	srv := pgtest.Get(t)
 	const pw = "contraseña-ñandú-日本-1"
@@ -1217,22 +1217,22 @@ func TestContrasenaNoASCIIYUTF8Invalido(t *testing.T) {
 	}
 }
 
-// x/text (norm/precis) corregido: contraseñas con caracteres de normalización Unicode (NFC/NFD, combinantes, anchura completa)
+// x/text/unicode/norm: contraseñas con caracteres de normalización Unicode (NFC/NFD, combinantes, anchura completa)
 // funcionan con SCRAM; el servidor y el cliente deben coincidir tras SASLprep.
 func TestContrasenasConNormalizacionUnicode(t *testing.T) {
 	srv := pgtest.Get(t)
-	// El servidor normaliza con SASLprep (NFKC) y pgx con PRECIS OpaqueString (NFC): coinciden para texto ya compuesto o
-	// componible por NFC; las formas de COMPATIBILIDAD (anchura completa, ligaduras, U+200B) difieren y fallan CERRADO
-	// (authentication_failed, sin colgarse ni entrar en bucle: GO-2026-5970). Recomendación operativa: contraseñas ASCII.
+	// Desde pgx 5.14.0 el cliente prepara la contraseña con el mismo SASLprep (NFKC) que el servidor, así que también
+	// autentican las formas de COMPATIBILIDAD (anchura completa, ligaduras, U+200B); antes usaba PRECIS (NFC) y fallaban
+	// con authentication_failed. Ninguna debe colgarse ni entrar en bucle (GO-2026-5970).
 	for i, tc := range []struct {
 		pw string
 		ok bool
 	}{
 		{"ca\u0301fe-nfd-clave1", true},
 		{"cafe\u0301\u0323-multiples-2", true},
-		{"a\u200bb-ancho-cero-clave5", false}, // SASLprep elimina U+200B; PRECIS no
-		{"ＡＢＣ-anchura-completa-3", false},
-		{"ﬁnal-ligadura-clave4", false},
+		{"a\u200bb-ancho-cero-clave5", true}, // SASLprep elimina U+200B
+		{"ＡＢＣ-anchura-completa-3", true},
+		{"ﬁnal-ligadura-clave4", true},
 	} {
 		role := fmt.Sprintf("secex_nf%d", i)
 		srv.MustAdmin(t, "CREATE ROLE "+role+" LOGIN PASSWORD '"+tc.pw+"'; GRANT CONNECT ON DATABASE appdb TO "+role+"; GRANT USAGE ON SCHEMA public TO "+role+"; GRANT SELECT ON public.clientes TO "+role+";")

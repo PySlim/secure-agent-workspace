@@ -18,7 +18,7 @@ Classification: **distributed** = linked into the release binaries and shipped a
 
 | Component | Class | License | Obligation | Handled by |
 |---|---|---|---|---|
-| github.com/jackc/pgx/v5 v5.13.0 | distributed | MIT | keep copyright + permission notice | `vendor/…/LICENSE`, `licenses/` in package, `THIRD_PARTY_NOTICES.md` |
+| github.com/jackc/pgx/v5 v5.14.1 | distributed | MIT | keep copyright + permission notice | `vendor/…/LICENSE`, `licenses/` in package, `THIRD_PARTY_NOTICES.md` |
 | github.com/jackc/pgpassfile v1.0.0 | distributed | MIT | same | same |
 | github.com/jackc/pgservicefile (2024-06-06) | distributed | MIT | same | same |
 | github.com/sijms/go-ora/v3 v3.0.1 | distributed | MIT (Samy Sultan) | same; **contains `network/security/md4/` copied from the Go standard library (BSD-3-Clause, © The Go Authors)** | noted in `NOTICE`/`THIRD_PARTY_NOTICES.md`; Go BSD text shipped with x/text |
