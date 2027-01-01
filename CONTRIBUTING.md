@@ -6,7 +6,7 @@ Thanks for your interest. Secure Executor is security-sensitive software in prer
 1. Open an issue first for anything non-trivial (bug, design change, new feature). Features outside the current scope (new connectors, GUI, auto-update, telemetry, DDL, other platforms) are backlog and need maintainer agreement before you code.
 2. Fork the repository and create a topic branch.
 3. Make a focused change with tests.
-4. Run locally: `gofmt -l .` (no output), `go vet ./...`, `go test -mod=vendor -count=1 ./...`; for installer or packaging changes also `install/dist.sh` and `test/dist001/run-local.sh`.
+4. Run locally: `gofmt -l .` (no output), `go vet ./...`, `go test -mod=vendor -count=1 ./...`; for installer or packaging changes also `install/dist.sh` and `test/dist001/run-local.sh`. The PostgreSQL connector's tests need Docker and its test image (`docker pull postgres:16-alpine`); without them they are skipped. Set `SECEX_PG_REQUIRE=1` to make them fail instead, as CI does.
 5. Open a pull request against `main` using the template. A maintainer reviews; changes are merged after approval and green CI. External contributors do not receive admin rights automatically.
 
 ## Pull request requirements
