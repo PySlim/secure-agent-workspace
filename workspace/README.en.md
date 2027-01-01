@@ -148,6 +148,7 @@ acme-support: {engine: mail, provider: gmail, env: qa, user: support@example.com
   the labels; the system ones are `[Gmail]/…` in the account's language.
 - **Zoho:** turn on IMAP in the mailbox settings and, with 2-step verification, create an app password. The default server
   is `imap.zoho.com`; paid plans and other regions have their own: write it in `imap:`.
+  Not yet tested against a real Zoho mailbox.
 - **Any other server:** `provider: custom` with `imap: HOST` (TLS, port 993 unless you give another).
 - **Microsoft** (Outlook, Microsoft 365) not yet: it does not accept passwords over IMAP.
 - `ws project add` asks for the password in the executor and tests the connection. Inside: `secure-exec mail --help`.

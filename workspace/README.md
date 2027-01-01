@@ -142,6 +142,7 @@ acme-support: {engine: mail, provider: gmail, env: qa, user: support@example.com
   carpetas se llaman como las etiquetas; las del sistema, `[Gmail]/…` en el idioma de la cuenta.
 - **Zoho:** activa IMAP en la configuración del buzón y, con verificación en dos pasos, crea una contraseña de
   aplicación. El servidor por defecto es `imap.zoho.com`; los planes de pago y otras regiones usan otro: ponlo en `imap:`.
+  Aún no se ha probado con un buzón real de Zoho.
 - **Otro servidor:** `provider: custom` con `imap: HOST` (TLS, puerto 993 salvo que indiques otro).
 - **Microsoft** (Outlook, Microsoft 365) todavía no: no admite contraseñas por IMAP.
 - `ws project add` pide la contraseña en el ejecutor y prueba la conexión. Dentro: `secure-exec mail --help`.
