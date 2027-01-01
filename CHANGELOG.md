@@ -3,6 +3,8 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+### Added
+- **Mail connections, read only** (`engine: mail` in the manifest): the agent lists, searches and reads the messages of the folders you choose in a mailbox, over IMAP, without seeing its password. Gmail and Zoho with an app password, or any IMAP server with `provider: custom`. It cannot send, move or delete, reading does not mark messages as read, and attachments are listed, not downloaded. Inside the workspace: `secure-exec mail` and the new `mail` skill. Use a dedicated mailbox ([#35](https://github.com/PySlim/secure-agent-workspace/issues/35)).
 
 ## [0.4.0-rc12] — 2027-01-01 (release candidate)
 Shell completion for `ws`, an updated PostgreSQL driver, and PostgreSQL passwords with special Unicode characters that now work. Upgrading from rc11: `ws upgrade` (the executor is the image that changes; the others are rebuilt from the same sources; it asks before recreating workspaces in use). Projects' files, the home volume and Claude Code's login are kept.

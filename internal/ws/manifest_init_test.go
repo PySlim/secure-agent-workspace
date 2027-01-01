@@ -70,7 +70,7 @@ func TestRenderManifest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, conns, err := ParseManifest(uncommentExamples(out)); err != nil || len(conns) != 2 {
+		if _, conns, err := ParseManifest(uncommentExamples(out)); err != nil || len(conns) != 3 {
 			t.Errorf("%s: uncommented examples: %d connections, %v", project, len(conns), err)
 		}
 	}

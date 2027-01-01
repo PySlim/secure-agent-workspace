@@ -126,6 +126,26 @@ ws reconcile [ID]       # operaciones con resultado desconocido: el ejecutor com
 Auditar la instalación, diagnosticar por qué el agente no llega a AWS o a una base de datos y cambiar una conexión:
 [TROUBLESHOOTING.es.md](TROUBLESHOOTING.es.md) ([English](TROUBLESHOOTING.md)).
 
+## Correo (solo lectura)
+
+El agente lista, busca y lee los mensajes de las carpetas que elijas de un buzón, por IMAP y sin ver su contraseña. No
+puede enviar, mover ni borrar; leer no marca los mensajes como leídos, y los adjuntos se listan pero no se descargan.
+
+```yaml
+# .claude-ws.yaml → connections
+acme-support: {engine: mail, provider: gmail, env: qa, user: support@example.com, folders: [INBOX], agent: read}
+```
+
+- **Usa un buzón dedicado, nunca el personal:** quien lee un buzón lee también sus códigos de verificación y los enlaces
+  para restablecer contraseñas. Además, cualquiera puede escribirle texto pensado para engañar al agente.
+- **Gmail:** activa la verificación en dos pasos y crea una contraseña de aplicación (Cuenta de Google → Seguridad). Las
+  carpetas se llaman como las etiquetas; las del sistema, `[Gmail]/…` en el idioma de la cuenta.
+- **Zoho:** activa IMAP en la configuración del buzón y, con verificación en dos pasos, crea una contraseña de
+  aplicación. El servidor por defecto es `imap.zoho.com`; los planes de pago y otras regiones usan otro: ponlo en `imap:`.
+- **Otro servidor:** `provider: custom` con `imap: HOST` (TLS, puerto 993 salvo que indiques otro).
+- **Microsoft** (Outlook, Microsoft 365) todavía no: no admite contraseñas por IMAP.
+- `ws project add` pide la contraseña en el ejecutor y prueba la conexión. Dentro: `secure-exec mail --help`.
+
 ## AWS (consultas, escrituras con aprobación y Terraform)
 
 El agente usa AWS sin claves. El ejecutor guarda la clave de un usuario IAM que solo puede asumir roles

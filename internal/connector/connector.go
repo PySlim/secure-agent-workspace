@@ -138,6 +138,10 @@ type Measured interface {
 // el núcleo lo registra en la auditoría (metadatos operativos, nunca datos).
 type TargetVerified interface{ VerifiedTarget() string }
 
+// AuditResource lo implementa el cuerpo de una lectura sobre un recurso con nombre de la configuración (la carpeta de un
+// buzón): el núcleo lo registra en la auditoría.
+type AuditResource interface{ AuditResource() string }
+
 // Prepared es lo que se almacena y se hashea. Body es canónico (mismos bytes siempre) y
 // específico del conector; el núcleo solo lo trata como bytes. El hash de aprobación es el
 // SHA-256 de Body.

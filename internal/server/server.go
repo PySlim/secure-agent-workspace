@@ -37,6 +37,7 @@ import (
 	"example.com/secure-executor/internal/connections"
 	"example.com/secure-executor/internal/connector"
 	"example.com/secure-executor/internal/dbops"
+	"example.com/secure-executor/internal/mailconn"
 	"example.com/secure-executor/internal/ops"
 	"example.com/secure-executor/internal/oracle"
 	"example.com/secure-executor/internal/postgres"
@@ -80,6 +81,7 @@ type Server struct {
 	pg      connector.Connector // conector PostgreSQL (lectura y escritura aprobada); nil si no hay catálogo de conexiones
 	ora     connector.Connector // conector Oracle (SOLO lectura, F5-D); nil si no hay catálogo de conexiones
 	aws     connector.Connector // conector AWS (llamadas a la AWS CLI con rol asumido, M5); nil si no hay catálogo de conexiones
+	mail    connector.Connector // conector de correo (IMAP, SOLO lectura); nil si no hay catálogo de conexiones
 	reg     *connector.Registry
 	dbstore *dbops.Store
 	red     *secrets.Redactor
@@ -138,6 +140,10 @@ func New(o Options) *Server {
 		srv.aws = awsconn.New(awsconn.Options{Catalog: o.Connections, Runner: run})
 		if err := srv.reg.Register(srv.aws); err != nil {
 			panic("conector AWS: " + err.Error())
+		}
+		srv.mail = mailconn.New(mailconn.Options{Catalog: o.Connections, Store: o.ConnStore, Red: red, Now: o.TLSNow})
+		if err := srv.reg.Register(srv.mail); err != nil {
+			panic("conector de correo: " + err.Error())
 		}
 	}
 	return srv

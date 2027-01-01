@@ -301,6 +301,7 @@ func printConnections(b []byte) {
 				Region, Account string
 				AllowedWrites   []string
 			}
+			Mail *struct{ Folders []string }
 		} `json:"connections"`
 	}
 	if json.Unmarshal(b, &r) != nil {
@@ -335,6 +336,9 @@ func printConnections(b []byte) {
 			if len(c.AWS.AllowedWrites) > 0 {
 				w += "  escrituras=" + clean(strings.Join(c.AWS.AllowedWrites, ","), 300)
 			}
+		}
+		if c.Mail != nil {
+			w += "  carpetas=" + clean(strings.Join(c.Mail.Folders, ", "), 300)
 		}
 		fmt.Printf("%s  %s  %s/%s  %s  %s  ops=%s%s\n", clean(c.Alias, 32), clean(c.Engine, 12), clean(c.Project, 32), clean(c.Environment, 10), clean(st, 24), clean(c.Mode, 8), clean(strings.Join(c.Operations, ","), 120), w)
 	}

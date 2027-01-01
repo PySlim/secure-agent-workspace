@@ -56,6 +56,10 @@ const (
 	// OpAWSTF: preparar un cambio de infraestructura con Terraform (nivel 2). Nunca tiene aprobación automática: el
 	// operador lo planifica y lo aplica desde el host («ws tf apply»), con el rol de despliegue de la conexión.
 	OpAWSTF = "aws.tf.prepare"
+	// Motor mail: lecturas de un buzón por IMAP, solo en las carpetas de la conexión.
+	OpMailFolders = "mail.folder.list"
+	OpMailSearch  = "mail.search"
+	OpMailGet     = "mail.get"
 )
 
 // dbEngines: motor "db" = las bases de datos (PostgreSQL y Oracle), no aws.
@@ -69,6 +73,7 @@ var connOps = map[string]string{
 	OpPGQuery: connections.Postgres, OpPGChange: connections.Postgres, OpPGAuto: connections.Postgres,
 	OpPGMigrate: connections.Postgres, OpPGMigrateAuto: connections.Postgres,
 	OpOraQuery: connections.Oracle, OpOraChange: connections.Oracle,
+	OpMailFolders: connections.Mail, OpMailSearch: connections.Mail, OpMailGet: connections.Mail,
 }
 
 // IsConnWriteOp informa si la operación es de escritura sobre una conexión.

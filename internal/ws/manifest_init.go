@@ -86,7 +86,7 @@ const NoProjectsYet = "to add one, run «ws manifest init» in the project's loc
 // by «ws manifest init» and written at the top of the manifest it generates. repo is the main repository
 // (OWNER/REPO), used once the manifest is merged.
 func StartSteps(project, file, repo string) string {
-	return fmt.Sprintf(`1. edit %[2]s: add connections only if the project needs databases or AWS
+	return fmt.Sprintf(`1. edit %[2]s: add connections only if the project needs databases, AWS or mail
    (commented examples inside; none are needed for GitHub alone)
 2. ws manifest check %[2]s
 3. ws project plan --file %[2]s
@@ -101,7 +101,7 @@ func StartSteps(project, file, repo string) string {
 }
 
 // RenderManifest writes a starter manifest: the project and its repositories, no connections, and commented
-// PostgreSQL and AWS examples to fill in. The result always passes ParseManifest.
+// PostgreSQL, AWS and mail examples to fill in. The result always passes ParseManifest.
 func RenderManifest(project string, repos []string) ([]byte, error) {
 	if !projectRe.MatchString(project) {
 		return nil, fmt.Errorf("project %q: use lowercase letters, digits and dashes (2-32 chars)", project)
@@ -145,13 +145,20 @@ repos:
 #     region: us-east-1
 #     read_role: arn:aws:iam::123456789012:role/ws-%[1]s-qa-read
 #     agent: read
+#   %[5]s:
+#     engine: mail                # a mailbox, read only; use a dedicated one
+#     provider: gmail             # gmail | zoho | custom (custom needs imap: HOST)
+#     env: qa
+#     user: support@example.com   # its password (an app password with 2-step verification) is typed at the terminal
+#     folders: [INBOX]            # the agent can read every message in these folders, and no other
+#     agent: read
 # services: throwaway containers for tests, reachable from the workspace by name (db:5432); no Docker needed.
 # services:
 #   db:
 #     image: postgres:16
 #     env: {POSTGRES_PASSWORD: test}
 allowed_domains: []               # extra egress domains for this project's workspace
-`, project, strings.ReplaceAll(project, "-", "_"), exampleAlias(project, "-qa"), exampleAlias(project, "-aws-qa"))
+`, project, strings.ReplaceAll(project, "-", "_"), exampleAlias(project, "-qa"), exampleAlias(project, "-aws-qa"), exampleAlias(project, "-mail"))
 	out := []byte(b.String())
 	if _, _, err := ParseManifest(out); err != nil {
 		return nil, fmt.Errorf("generated manifest is invalid (bug): %w", err)

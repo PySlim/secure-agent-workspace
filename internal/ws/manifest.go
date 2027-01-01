@@ -45,6 +45,14 @@ const ManifestFile = ".claude-ws.yaml"
 //	    deploy_role: arn:aws:iam::123456789012:role/ws-acme-qa-deploy # optional: Terraform applies
 //	    terraform: approve       # none (default) | approve: the agent prepares, «ws tf apply» plans and applies
 //	    agent: read              # read | write | write-auto
+//	  acme-support:              # mail: a mailbox the executor reads over IMAP, read only
+//	    engine: mail
+//	    provider: gmail          # gmail | zoho | custom
+//	    env: qa
+//	    user: support@example.com
+//	    folders: [INBOX]         # the only folders the agent can see
+//	    imap: mail.example.com   # custom only, or to override Zoho's server (HOST or HOST:PORT; default port 993)
+//	    agent: read
 //	services:                    # throwaway containers for tests, reachable by name (services.go)
 //	  db: {image: postgres:16, env: {POSTGRES_PASSWORD: test}}
 //	allowed_domains: []
@@ -66,7 +74,7 @@ type Manifest struct {
 func (m *Manifest) ServiceList() []Service { return m.services }
 
 type ManifestConn struct {
-	Engine     string   `yaml:"engine"` // postgresql (default) | aws
+	Engine     string   `yaml:"engine"` // postgresql (default) | aws | mail
 	Env        string   `yaml:"env"`
 	URL        string   `yaml:"url"`
 	WriteUser  string   `yaml:"write_user"`
@@ -83,6 +91,11 @@ type ManifestConn struct {
 	AllowedWrites []string `yaml:"allowed_writes"`
 	DeployRole    string   `yaml:"deploy_role"`
 	Terraform     string   `yaml:"terraform"` // none (default) | approve
+	// engine mail
+	Provider string   `yaml:"provider"` // gmail | zoho | custom
+	User     string   `yaml:"user"`     // the mailbox address
+	Folders  []string `yaml:"folders"`
+	IMAP     string   `yaml:"imap"` // HOST or HOST:PORT
 }
 
 // Conn is one validated connection of a manifest, ready to be proposed to the executor.
@@ -101,6 +114,8 @@ type Conn struct {
 	AccountID, Region, ReadRoleARN, WriteRoleARN, DeployRoleARN string
 	AllowedWrites                                               []string
 	Terraform                                                   string // none | approve
+	// engine mail (Host and Port are the IMAP server, ReadUser the mailbox address)
+	Folders []string
 }
 
 // Profiles and the executor operations («ws grant» names) each one grants.
@@ -112,6 +127,8 @@ var profileOps = map[string][]string{
 
 var awsProfileOps = map[string][]string{"read": {"call"}, "write": {"call", "change"}, "write-auto": {"call", "change", "auto"}}
 
+var mailOps = []string{"folders", "search", "get"}
+
 var migrationOps = map[string][]string{"none": nil, "approve": {"migrate"}, "auto": {"migrate", "migrate-auto"}}
 
 // GrantOps returns the executor operations the agent gets on the connection.
@@ -122,6 +139,9 @@ func (c Conn) GrantOps() []string {
 			ops = append(ops, "terraform")
 		}
 		return ops
+	}
+	if c.Engine == connections.Mail {
+		return append([]string{}, mailOps...)
 	}
 	ops := append([]string{}, profileOps[c.Agent]...)
 	return append(ops, migrationOps[c.Migrations]...)
@@ -192,8 +212,12 @@ func (m *Manifest) validate() ([]Conn, error) {
 		if c.Engine == connections.AWS {
 			k = "aws:" + c.AccountID + "/" + c.Region + "/" + c.ReadRoleARN
 		}
+		what := "database"
+		if c.Engine == connections.Mail {
+			k, what = fmt.Sprintf("mail:%s:%d/%s", strings.ToLower(c.Host), c.Port, strings.ToLower(c.ReadUser)), "mailbox"
+		}
 		if other, dup := dest[k]; dup {
-			return nil, fmt.Errorf("connections.%s and connections.%s point to the same database", other, a)
+			return nil, fmt.Errorf("connections.%s and connections.%s point to the same %s", other, a, what)
 		}
 		dest[k] = a
 		out = append(out, c)
@@ -202,15 +226,20 @@ func (m *Manifest) validate() ([]Conn, error) {
 }
 
 func (mc ManifestConn) resolve(alias, project string) (Conn, error) {
+	if mc.Engine != connections.Mail && (mc.Provider != "" || mc.User != "" || len(mc.Folders) > 0 || mc.IMAP != "") {
+		return Conn{}, errors.New("provider, user, folders and imap are for engine: mail")
+	}
 	switch mc.Engine {
 	case "", connections.Postgres:
-		if mc.AccountID != "" || mc.Region != "" || mc.ReadRole != "" || mc.WriteRole != "" || len(mc.AllowedWrites) > 0 || mc.DeployRole != "" || mc.Terraform != "" {
+		if mc.hasAWS() {
 			return Conn{}, errors.New("account_id, region, read_role, write_role, allowed_writes, deploy_role and terraform are for engine: aws")
 		}
 	case connections.AWS:
 		return mc.resolveAWS(alias, project)
+	case connections.Mail:
+		return mc.resolveMail(alias, project)
 	default:
-		return Conn{}, fmt.Errorf("engine %q: expected postgresql or aws", mc.Engine)
+		return Conn{}, fmt.Errorf("engine %q: expected postgresql, aws or mail", mc.Engine)
 	}
 	c := Conn{Alias: alias, Project: project, Env: mc.Env, WriteUser: mc.WriteUser, Schemas: mc.Schemas,
 		TLS: def(mc.TLS, connections.TLSVerifyFull), CA: def(mc.CA, "auto"), Agent: mc.Agent, Migrations: def(mc.Migrations, "none")}
@@ -272,6 +301,73 @@ func (mc ManifestConn) resolve(alias, project string) (Conn, error) {
 		if !dbRe.MatchString(s) {
 			return c, fmt.Errorf("schemas: %q is not a valid schema name", s)
 		}
+	}
+	return c, nil
+}
+
+func (mc ManifestConn) hasAWS() bool {
+	return mc.AccountID != "" || mc.Region != "" || mc.ReadRole != "" || mc.WriteRole != "" || len(mc.AllowedWrites) > 0 || mc.DeployRole != "" || mc.Terraform != ""
+}
+
+var hostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$`)
+
+// resolveMail validates a mailbox. The provider fills in the IMAP server; custom needs it written down.
+func (mc ManifestConn) resolveMail(alias, project string) (Conn, error) {
+	c := Conn{Alias: alias, Project: project, Env: mc.Env, Engine: connections.Mail, Agent: mc.Agent, Migrations: "none",
+		ReadUser: mc.User, TLS: connections.TLSVerifyFull, CA: "system", Port: connections.IMAPSPort}
+	if err := config.ValidateAlias(alias); err != nil {
+		return c, err
+	}
+	switch c.Env {
+	case connections.EnvDev, connections.EnvQA, connections.EnvStaging:
+	case connections.EnvProd:
+		return c, errors.New("env prod is not allowed: production connections stay out of the agent's reach")
+	default:
+		return c, errors.New("env is required (dev, qa or staging)")
+	}
+	if mc.hasAWS() || mc.URL != "" || mc.WriteUser != "" || mc.TLS != "" || mc.CA != "" || len(mc.Schemas) > 0 || (mc.Migrations != "" && mc.Migrations != "none") {
+		return c, errors.New("engine mail uses only provider, env, user, folders, imap and agent")
+	}
+	switch mc.Provider {
+	case "gmail":
+		c.Host = connections.GmailIMAPHost
+		if mc.IMAP != "" {
+			return c, errors.New("provider gmail has a fixed server: remove imap")
+		}
+	case "zoho":
+		c.Host = connections.ZohoIMAPHost
+	case "custom":
+		if mc.IMAP == "" {
+			return c, errors.New("provider custom needs imap: HOST or HOST:PORT")
+		}
+	case "microsoft":
+		return c, errors.New("provider microsoft is not supported yet: it does not accept passwords over IMAP and needs OAuth")
+	default:
+		return c, fmt.Errorf("provider %q: expected gmail, zoho or custom", mc.Provider)
+	}
+	if mc.IMAP != "" {
+		host, port, has := strings.Cut(mc.IMAP, ":")
+		c.Host = host
+		if has {
+			n, err := strconv.Atoi(port)
+			if err != nil || n < 1 || n > 65535 {
+				return c, fmt.Errorf("imap port %q is not valid", port)
+			}
+			c.Port = n
+		}
+		if !hostRe.MatchString(c.Host) {
+			return c, fmt.Errorf("imap %q: expected HOST or HOST:PORT", mc.IMAP)
+		}
+	}
+	if !connections.ValidMailUser(c.ReadUser) {
+		return c, fmt.Errorf("user %q must be the mailbox address (name@example.com)", c.ReadUser)
+	}
+	var err error
+	if c.Folders, err = connections.NormalizeFolders(mc.Folders); err != nil {
+		return c, err
+	}
+	if c.Agent != "read" {
+		return c, fmt.Errorf("agent %q: mail connections are read only for now (agent: read)", c.Agent)
 	}
 	return c, nil
 }

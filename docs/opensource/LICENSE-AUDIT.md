@@ -22,7 +22,11 @@ Classification: **distributed** = linked into the release binaries and shipped a
 | github.com/jackc/pgpassfile v1.0.0 | distributed | MIT | same | same |
 | github.com/jackc/pgservicefile (2024-06-06) | distributed | MIT | same | same |
 | github.com/sijms/go-ora/v3 v3.0.1 | distributed | MIT (Samy Sultan) | same; **contains `network/security/md4/` copied from the Go standard library (BSD-3-Clause, © The Go Authors)** | noted in `NOTICE`/`THIRD_PARTY_NOTICES.md`; Go BSD text shipped with x/text |
-| golang.org/x/text v0.44.0 | distributed | BSD-3-Clause + Go patent grant | reproduce copyright, conditions, disclaimer in binary redistribution; ship `PATENTS` | `licenses/` (the package builder now also copies `PATENTS`) |
+| github.com/emersion/go-imap/v2 v2.0.0-beta.10 | distributed | MIT | keep copyright + permission notice | same |
+| github.com/emersion/go-message v0.18.2 | distributed | MIT | same | same |
+| github.com/emersion/go-sasl (2024-10-20) | distributed | MIT | same | same |
+| golang.org/x/net v0.65.0 (`html` only) | distributed | BSD-3-Clause + Go patent grant | as x/text | `licenses/`, including `PATENTS` |
+| golang.org/x/text v0.45.0 | distributed | BSD-3-Clause + Go patent grant | reproduce copyright, conditions, disclaimer in binary redistribution; ship `PATENTS` | `licenses/` (the package builder now also copies `PATENTS`) |
 | Go toolchain / standard library (go1.27.5) | build + linked into binaries | BSD-3-Clause | notice in binary redistributions | `THIRD_PARTY_NOTICES.md` |
 | gitleaks, govulncheck, GitHub Actions (checkout, setup-go, dependency-review) | development/CI | MIT / BSD-3 / MIT | not redistributed | referenced by pinned version in workflows |
 

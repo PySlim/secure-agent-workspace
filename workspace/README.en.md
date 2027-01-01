@@ -131,6 +131,27 @@ ws reconcile [ID]       # operations with an unknown result: the executor checks
 To audit the installation, find out why the agent cannot reach AWS or a database, or change a connection:
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
+## Mail (read only)
+
+The agent lists, searches and reads the messages of the folders you choose in a mailbox, over IMAP and without seeing its
+password. It cannot send, move or delete; reading does not mark messages as read, and attachments are listed, not
+downloaded.
+
+```yaml
+# .claude-ws.yaml → connections
+acme-support: {engine: mail, provider: gmail, env: qa, user: support@example.com, folders: [INBOX], agent: read}
+```
+
+- **Use a dedicated mailbox, never a personal one:** whoever reads a mailbox also reads its verification codes and
+  password reset links. And anyone can send it text written to mislead the agent.
+- **Gmail:** turn on 2-step verification and create an app password (Google Account → Security). Folders are named after
+  the labels; the system ones are `[Gmail]/…` in the account's language.
+- **Zoho:** turn on IMAP in the mailbox settings and, with 2-step verification, create an app password. The default server
+  is `imap.zoho.com`; paid plans and other regions have their own: write it in `imap:`.
+- **Any other server:** `provider: custom` with `imap: HOST` (TLS, port 993 unless you give another).
+- **Microsoft** (Outlook, Microsoft 365) not yet: it does not accept passwords over IMAP.
+- `ws project add` asks for the password in the executor and tests the connection. Inside: `secure-exec mail --help`.
+
 ## AWS (reads, writes with approval, and Terraform)
 
 The agent uses AWS without any keys. The executor holds the access key of an IAM user that can only assume roles

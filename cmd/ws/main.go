@@ -156,6 +156,10 @@ func runManifest(args []string, stdout, _ io.Writer) error {
 			fmt.Fprintf(stdout, "              agent %s → %s\n", c.Agent, strings.Join(c.GrantOps(), ","))
 			continue
 		}
+		if c.Engine == "mail" {
+			fmt.Fprintf(stdout, "  connection  %s  %s mailbox %s on %s:%d\n              agent %s, folders: %s\n", c.Alias, c.Env, c.ReadUser, c.Host, c.Port, c.Agent, strings.Join(c.Folders, ", "))
+			continue
+		}
 		tls := c.TLS
 		if c.CA != "" {
 			tls += ", CA " + c.CA

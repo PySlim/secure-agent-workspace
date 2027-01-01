@@ -17,10 +17,11 @@ var friendlyToOp = map[string]map[string]string{
 		"query": "pg.query", "change": "pg.change.prepare", "auto": "pg.change.auto", "migrate": "pg.migrate.prepare", "migrate-auto": "pg.migrate.auto"},
 	"oracle": {"test": "db.test", "schemas": "db.schema.list", "tables": "db.table.list", "columns": "db.column.list", "query": "ora.query"},
 	"aws":    {"call": "aws.call", "change": "aws.change.prepare", "auto": "aws.change.auto", "terraform": "aws.tf.prepare"},
+	"mail":   {"folders": "mail.folder.list", "search": "mail.search", "get": "mail.get"},
 }
 
 // Fixed order, so plans and proposals are stable.
-var friendlyOrder = []string{"test", "schemas", "tables", "columns", "query", "call", "change", "auto", "terraform", "migrate", "migrate-auto"}
+var friendlyOrder = []string{"test", "schemas", "tables", "columns", "query", "call", "change", "auto", "terraform", "migrate", "migrate-auto", "folders", "search", "get"}
 
 // ExecConn is a connection as the executor reports it (connection list --json).
 type ExecConn struct {
@@ -44,7 +45,8 @@ type ExecConn struct {
 		AllowedWrites []string `json:"allowed_writes"`
 		DeployRoleARN string   `json:"deploy_role_arn"`
 	} `json:"aws"`
-	Grants []struct {
+	MailFolders []string `json:"mail_folders"`
+	Grants      []struct {
 		Identity   string   `json:"identity"`
 		Operations []string `json:"operations"`
 	} `json:"grants"`
@@ -188,6 +190,9 @@ func differs(c Conn, e ExecConn) string {
 		check("deploy_role", c.DeployRoleARN, e.AWS.DeployRoleARN)
 		return strings.Join(d, ", ")
 	}
+	if c.Engine == "mail" {
+		check("folders", strings.Join(c.Folders, ","), strings.Join(e.MailFolders, ","))
+	}
 	check("host", strings.ToLower(c.Host), strings.ToLower(e.Host))
 	check("port", fmt.Sprint(c.Port), fmt.Sprint(e.Port))
 	check("database", c.Database, e.Database)
@@ -266,6 +271,10 @@ func RenderPlan(w io.Writer, acts []Action) (changes int) {
 					extra = ", terraform with approval"
 				}
 				fmt.Fprintf(w, "  + %-20s add: %s aws account %s, %s; agent %s (%s)%s\n", a.Alias, c.Env, c.AccountID, c.Region, c.Agent, strings.Join(c.GrantOps(), ","), extra)
+				break
+			}
+			if c.Engine == "mail" {
+				fmt.Fprintf(w, "  + %-20s add: %s mailbox %s on %s:%d; agent %s, every message in: %s\n", a.Alias, c.Env, c.ReadUser, c.Host, c.Port, c.Agent, strings.Join(c.Folders, ", "))
 				break
 			}
 			fmt.Fprintf(w, "  + %-20s add: %s %s@%s:%d/%s (%s%s); agent %s, migrations %s\n", a.Alias, c.Env, c.ReadUser, c.Host, c.Port, c.Database, c.TLS, ca, c.Agent, c.Migrations)

@@ -33,6 +33,25 @@ An administrator may register an **existing** Unix user (e.g. the operator's own
 - The service policy format is unchanged; the record of direct identities (`/etc/secure-executor/direct-agents.json`, root `0600`) is read only by `secure-executor-ctl`. `doctor` reports a privileged direct agent as **WARN** (never OK); any other privileged agent remains **FAIL**.
 - Revocation (`change propose revoke-direct`) removes the identity, all its grants and its agent-socket group membership; it refuses while that identity has live operations.
 
+## Mail connections (read only)
+- **Credential:** the mailbox's password, normally an app password. It lives in the executor like a database password. An
+  app password gives full access to the mailbox: that this connector only reads is enforced by the executor, not by the
+  provider. Use a dedicated mailbox; revoke the app password to cut access.
+- **Scope:** the agent names a connection and one of its folders; the server, the mailbox and the folder list are fixed.
+  Folders are opened with `EXAMINE` and content is requested with `BODY.PEEK`, so reading does not change the mailbox.
+  There is no command to send, move, delete or download attachments. TLS is always verified.
+- **Message content is untrusted.** Anyone can write to a mailbox, including text aimed at the agent. Every answer with
+  content says so, the CLI prefixes each body line with `| `, invisible and bidirectional characters are removed, and
+  text that HTML hides in the usual ways is dropped. This lowers the risk of prompt injection; it does **not** remove it.
+  What limits the damage is what the agent can do afterwards: approvals for writes and the egress allowlist.
+- **Hostile messages and servers:** each operation has one deadline, at most 8 MiB received and at most 200 nested lists
+  (the IMAP library has no such limits). A server the operator chose that is itself malicious could still make the
+  executor use a lot of memory.
+- **Audit:** operation, folder, counts, duration and the SHA-256 of the request; never addresses, subjects or bodies. At
+  most 60 reads per minute and 2 at a time per connection.
+- **Not covered:** the folders may hold password resets and verification codes for other services. Whoever can read them
+  can take over those accounts, which is why the mailbox must not be a personal one.
+
 ## AWS connections (milestone M5)
 - **Credential:** the access key of a dedicated IAM user whose only permission is `sts:AssumeRole` on the workspace roles
   (`examples/aws-iam`). It lives in the executor like a database password. Every call assumes the connection's role with

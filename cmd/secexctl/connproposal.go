@@ -79,6 +79,12 @@ type connProposal struct {
 	// AWS (M5): destino de una conexión aws (sin host, puerto ni TLS). read_user es el id de la clave de acceso del usuario
 	// IAM del ejecutor; la clave secreta se teclea al aplicar. Al final y con omitempty: las propuestas antiguas conservan su hash.
 	AWS *propAWS `json:"aws,omitempty"`
+	// Mail: carpetas visibles de una conexión mail (host y port son los del servidor IMAP).
+	Mail *propMail `json:"mail,omitempty"`
+}
+
+type propMail struct {
+	Folders []string `json:"folders"`
 }
 
 type propAWS struct {
@@ -116,6 +122,9 @@ func (p *connProposal) opts() connAddOpts {
 	if a := p.AWS; a != nil {
 		o.Region, o.AccountID, o.ReadRoleARN, o.WriteRoleARN, o.AllowedWrites = a.Region, a.AccountID, a.ReadRoleARN, a.WriteRoleARN, a.AllowedWrites
 		o.DeployRoleARN = a.DeployRoleARN
+	}
+	if p.Mail != nil {
+		o.Folders = p.Mail.Folders
 	}
 	if p.Pin != nil {
 		o.SysID, o.PDB, o.Instance = p.Pin.SystemIdentifier, p.Pin.PDB, p.Pin.Instance
@@ -190,6 +199,14 @@ func (p *connProposal) validate() error {
 	}
 	if (p.AWS != nil) != (p.Engine == connections.AWS) {
 		return errors.New("the aws block goes with the aws engine, always and only")
+	}
+	if (p.Mail != nil) != (p.Engine == connections.Mail) {
+		return errors.New("the mail block goes with the mail engine, always and only")
+	}
+	if p.Mail != nil { // before the review: it prints the names
+		if _, err := connections.NormalizeFolders(p.Mail.Folders); err != nil {
+			return err
+		}
 	}
 	if p.GrantIdentity != "" && (len(p.GrantAgent) == 0 || !identRe.MatchString(p.GrantIdentity)) {
 		return errors.New("grant_identity: invalid name or no grant_agent")
@@ -369,7 +386,7 @@ func askSecret(t terminal, label string) (string, error) {
 func (p *connProposal) review(sha string, e *Env, dry bool) string {
 	var b strings.Builder
 	w := func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...) }
-	eng := map[string]string{connections.Postgres: "PostgreSQL", connections.Oracle: "Oracle (read only)", connections.AWS: "AWS (AWS CLI with an assumed role)"}[p.Engine]
+	eng := map[string]string{connections.Postgres: "PostgreSQL", connections.Oracle: "Oracle (read only)", connections.AWS: "AWS (AWS CLI with an assumed role)", connections.Mail: "Mail (IMAP, read only)"}[p.Engine]
 	w("")
 	w("══════ CONNECTION PROPOSAL REVIEW ══════")
 	w("  Alias:                 %s", p.Alias)
@@ -397,6 +414,9 @@ func (p *connProposal) review(sha string, e *Env, dry bool) string {
 	w("  Target:                %s:%d", p.Host, p.Port)
 	if p.Database != "" {
 		w("  Database:              %s", p.Database)
+	}
+	if p.Mail != nil {
+		w("  Mailbox folders:       %s   (the agent can read EVERY message in them)", strings.Join(p.Mail.Folders, ", "))
 	}
 	if p.ServiceName != "" {
 		w("  Oracle service:        %s", p.ServiceName)
@@ -598,6 +618,9 @@ func (e *Env) connApply(file string, restart bool, caFile string) (err error) {
 	readLabel := "Password of the read user «" + p.ReadUser + "»"
 	if p.Engine == connections.AWS {
 		readLabel = "AWS secret access key of «" + p.ReadUser + "»"
+	}
+	if p.Engine == connections.Mail {
+		readLabel = "Password of the mailbox «" + p.ReadUser + "» (an app password if it uses 2-step verification)"
 	}
 	if sec.readPw, err = askSecret(t, readLabel); err != nil {
 		return err

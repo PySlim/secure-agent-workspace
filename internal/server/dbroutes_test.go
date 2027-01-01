@@ -367,10 +367,10 @@ func TestDBLaDesconexionDelClienteCancelaLaConsulta(t *testing.T) {
 
 func TestDBRegistroDeConectoresYRutas(t *testing.T) {
 	r := newDBRig(t, "", nil)
-	if got := fmt.Sprint(r.srv.reg.Engines()); got != "[aws brevo oracle postgresql]" {
+	if got := fmt.Sprint(r.srv.reg.Engines()); got != "[aws brevo mail oracle postgresql]" {
 		t.Fatal(got)
 	}
-	for op, eng := range map[string]string{"templates.update": "brevo", "pg.query": "postgresql", "db.test": "postgresql", "aws.call": "aws", "aws.change.prepare": "aws"} {
+	for op, eng := range map[string]string{"templates.update": "brevo", "pg.query": "postgresql", "db.test": "postgresql", "aws.call": "aws", "aws.change.prepare": "aws", "mail.get": "mail"} {
 		if e, ok := r.srv.reg.OwnerOf(connectorOp(op)); !ok || e != eng {
 			t.Errorf("%s: %s", op, e)
 		}

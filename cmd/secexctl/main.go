@@ -47,6 +47,8 @@ Commands:
   connection propose --alias A --engine aws --project P --env dev|qa|staging --read-user AKIA… --region R --account-id N
         --read-role-arn ARN [--write-role-arn ARN --allowed-writes "ecs update-service,…"] [--deploy-role-arn ARN]
         [--enable] [--grant-agent call[,change[,auto]][,terraform]] --out F
+  connection propose --alias A --engine mail --project P --env dev|qa|staging --host IMAP_HOST --port 993 --read-user ADDRESS
+        --folder NAME [--folder NAME]… [--enable] [--grant-agent folders,search,get] --out F      (read only)
   connection propose --alias A --engine E --project P --env dev|qa|staging --host H --port N (--database D | --service-name S | --sid S)
                  --read-user U [--write-user U] [--tls-mode M] [--with-ca] [--with-client-cert] [--with-wallet] [--with-wallet-password]
                  [--schemas a,b] [--pdb X --instance Y --system-identifier N] [limits…]
@@ -490,8 +492,13 @@ func connectionCmd(e *Env, sub string, args []string, errw io.Writer, stdin io.R
 		fs.StringVar(&awsReadRole, "read-role-arn", "", "")
 		fs.StringVar(&awsWriteRole, "write-role-arn", "", "")
 		fs.StringVar(&awsWrites, "allowed-writes", "", "")
+		var folders []string
+		fs.Func("folder", "", func(v string) error { folders = append(folders, v); return nil })
 		if err := fs.Parse(args); err != nil {
 			return exitErr{2, ""}
+		}
+		if len(folders) > 0 || prop.Engine == "mail" {
+			prop.Mail = &propMail{Folders: folders}
 		}
 		if prop.Engine == "aws" || awsRegion != "" || awsAccount != "" || awsReadRole != "" || awsWriteRole != "" || awsWrites != "" || awsDeployRole != "" {
 			prop.AWS = &propAWS{Region: awsRegion, AccountID: awsAccount, ReadRoleARN: awsReadRole, WriteRoleARN: awsWriteRole, DeployRoleARN: awsDeployRole}

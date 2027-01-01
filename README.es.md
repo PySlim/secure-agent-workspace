@@ -20,7 +20,7 @@ Secure Executor permite que un agente de IA (p. ej. Claude Code) trabaje con ser
 
 Separa: identidad del agente · credenciales del servicio · permisos de lectura · preparación de cambios · aprobación administrativa · ejecución controlada.
 
-**Capacidades:** Brevo (lectura; escrituras de plantillas con aprobación), PostgreSQL (lectura acotada; DML estructurado y migraciones SQL con DDL, con aprobación), Oracle (solo lectura), AWS (lecturas con roles asumidos por el ejecutor; escrituras y `terraform apply` con aprobación), política por identidad y conexión, auditoría, respaldo, rollback y `doctor`.
+**Capacidades:** Brevo (lectura; escrituras de plantillas con aprobación), PostgreSQL (lectura acotada; DML estructurado y migraciones SQL con DDL, con aprobación), Oracle (solo lectura), AWS (lecturas con roles asumidos por el ejecutor; escrituras y `terraform apply` con aprobación), correo (solo lectura por IMAP de las carpetas elegidas: Gmail, Zoho u otro servidor), política por identidad y conexión, auditoría, respaldo, rollback y `doctor`.
 
 **Seguridad:** la aprobación humana solo es una barrera si el agente no puede llegar a root. Un agente bajo un usuario con `sudo`, `wheel` o `docker` (riesgo **R1**) puede saltarse la separación. El instalador crea una identidad dedicada (`claude-worker`) y se niega a continuar si tiene grupos privilegiados. Que una terminal sea interactiva no prueba por sí solo que haya un humano.
 

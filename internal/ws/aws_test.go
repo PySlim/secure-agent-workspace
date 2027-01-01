@@ -39,7 +39,7 @@ func TestManifestAWS(t *testing.T) {
 		{`agent: write`, `agent: write` + "\n    url: postgres://u@h/d", "does not use url"},
 		{`allowed_writes: [ecs update-service, cloudwatch put-metric-alarm]`, `allowed_writes: [ecs describe-services]`, "es una lectura"},
 		{`env: qa`, `env: prod`, "prod is not allowed"},
-		{`engine: aws`, `engine: mongo`, "expected postgresql or aws"},
+		{`engine: aws`, `engine: mongo`, "expected postgresql, aws or mail"},
 	} {
 		doc := strings.Replace(awsManifest, bad.from, bad.to, 1)
 		if _, _, err := ParseManifest([]byte(doc)); err == nil || !strings.Contains(err.Error(), bad.want) {

@@ -231,6 +231,12 @@ func Profile(ops []string) string {
 		}
 		return p
 	}
+	if take(auth.OpMailFolders, auth.OpMailSearch, auth.OpMailGet) {
+		if len(has) > 0 {
+			return "custom"
+		}
+		return "read"
+	}
 	meta := []string{auth.OpDBTest, auth.OpDBSchemaList, auth.OpDBTableList, auth.OpDBColumnList}
 	if !take(append(meta, auth.OpPGQuery)...) && !take(append(meta, auth.OpOraQuery)...) {
 		return "custom"

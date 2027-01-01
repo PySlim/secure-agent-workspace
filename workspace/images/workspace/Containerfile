@@ -58,6 +58,7 @@ RUN find / -xdev -type f -perm /6000 -exec chmod a-s {} + \
 COPY --from=skills db      /etc/claude-code/.claude/skills/db
 COPY --from=skills logbook /etc/claude-code/.claude/skills/logbook
 COPY --from=skills aws     /etc/claude-code/.claude/skills/aws
+COPY --from=skills mail    /etc/claude-code/.claude/skills/mail
 COPY CLAUDE.md /etc/claude-code/CLAUDE.md
 
 ENV GOTOOLCHAIN=local \
