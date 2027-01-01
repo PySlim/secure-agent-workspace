@@ -3,8 +3,12 @@
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The project is in prerelease. The system install (dist.sh/systemd) is versioned `0.3.0-rcN`; the `ws` launcher starts at `0.4.0-rcN`.
 
 ## [Unreleased]
+
+## [0.4.0-rc12] — 2027-01-01 (release candidate)
+Shell completion for `ws`, an updated PostgreSQL driver, and PostgreSQL passwords with special Unicode characters that now work. Upgrading from rc11: `ws upgrade` (the executor is the image that changes; the others are rebuilt from the same sources; it asks before recreating workspaces in use). Projects' files, the home volume and Claude Code's login are kept.
 ### Added
 - `ws completion bash|zsh` prints a completion script for the commands, their subcommands and options, and the project names. To enable it, add `source <(ws completion bash)` to `~/.bashrc`, or `source <(ws completion zsh)` to `~/.zshrc` ([#7](https://github.com/PySlim/secure-agent-workspace/issues/7)).
+- The full `ws` guide is now also in English: [workspace/README.en.md](workspace/README.en.md) ([#6](https://github.com/PySlim/secure-agent-workspace/issues/6)).
 ### Changed
 - PostgreSQL driver: pgx 5.13.0 → **5.14.1**. It fixes four vulnerabilities in features the executor does not use (arguments in the simple protocol, `sslmode=verify-ca` without a root certificate, `CopyFrom`). pgx is no longer tested against PostgreSQL 14 and earlier; the executor still accepts 12 or later ([#41](https://github.com/PySlim/secure-agent-workspace/pull/41)).
 ### Fixed

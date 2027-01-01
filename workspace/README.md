@@ -183,7 +183,7 @@ Tras editarla a mano: `ws recreate` (conserva volúmenes); `ws domain` no lo nec
   `images/egress/allowed-domains.txt` (para todos, imagen nueva). Ver [TROUBLESHOOTING.es.md](TROUBLESHOOTING.es.md#5-el-agente-no-llega-a-un-sitio-web).
 - Registros: `ws logs executor|egress|PROYECTO`.
 - Administración avanzada: `ws ctl …` (secure-executor-ctl sobre la raíz del contenedor) y `ws admin …`.
-- Autocompletado (comandos, opciones y nombres de proyecto; en las versiones posteriores a la 0.4.0-rc11): añade
+- Autocompletado (comandos, opciones y nombres de proyecto; desde la 0.4.0-rc12): añade
   `source <(ws completion bash)` a `~/.bashrc`, o `source <(ws completion zsh)` a `~/.zshrc`, después de la línea que
   pone `~/.local/bin` en el `PATH`, y abre otra terminal.
 - Actualizar, con una versión publicada: `ws upgrade` (`--check` solo mira si hay una nueva). Descarga el binario

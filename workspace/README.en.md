@@ -190,7 +190,7 @@ environment: `WS_CONFIG=/path/config ws …`.
   [TROUBLESHOOTING.md](TROUBLESHOOTING.md#5-the-agent-cannot-reach-a-website).
 - Logs: `ws logs executor|egress|PROJECT`.
 - Advanced administration: `ws ctl …` (secure-executor-ctl on the container's root) and `ws admin …`.
-- Shell completion (commands, options and project names; in releases after 0.4.0-rc11): add
+- Shell completion (commands, options and project names; since 0.4.0-rc12): add
   `source <(ws completion bash)` to `~/.bashrc`, or `source <(ws completion zsh)` to `~/.zshrc`, after the line that
   puts `~/.local/bin` in your `PATH`, and open a new terminal.
 - Updating to a published release: `ws upgrade` (`--check` only looks for a new one). It downloads the newest release's
