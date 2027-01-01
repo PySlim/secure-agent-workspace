@@ -4,7 +4,7 @@ Secure Executor itself is licensed under Apache-2.0 (`LICENSE`). The release bin
 
 | Module | Version | License | Notes |
 |---|---|---|---|
-| github.com/jackc/pgx/v5 | v5.13.0 | MIT | Copyright (c) 2013-2021 Jack Christensen |
+| github.com/jackc/pgx/v5 | v5.14.1 | MIT | Copyright (c) 2013-2021 Jack Christensen |
 | github.com/jackc/pgpassfile | v1.0.0 | MIT | Copyright (c) 2019 Jack Christensen |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT | Copyright (c) 2020 Jack Christensen |
 | github.com/sijms/go-ora/v3 | v3.0.1 | MIT | Copyright (c) 2020 Samy Sultan. Contains `network/security/md4/` copied from the Go standard library (BSD-3-Clause, Copyright 2009 The Go Authors; see the golang.org/x/text license text, which is the same Go BSD license) |
