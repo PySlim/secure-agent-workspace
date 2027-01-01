@@ -45,7 +45,7 @@ while read -r _ mod ver; do
   [ ! -f "$d/NOTICE" ] || cp "$d/NOTICE" "$R/licenses/$(echo "$mod" | tr '/' '_').NOTICE"   # Apache-2.0 §4(d)
 done < <(grep '^# ' vendor/modules.txt)
 for f in NOTICE THIRD_PARTY_NOTICES.md; do [ ! -f "$f" ] || cp "$f" "$R/licenses/$f"; done
-[ ! -f vendor/golang.org/x/text/PATENTS ] || cp vendor/golang.org/x/text/PATENTS "$R/licenses/golang.org_x_text.PATENTS"
+for m in net text; do [ ! -f "vendor/golang.org/x/$m/PATENTS" ] || cp "vendor/golang.org/x/$m/PATENTS" "$R/licenses/golang.org_x_$m.PATENTS"; done
 if [ -f LICENSE ]; then cp LICENSE "$R/licenses/SECURE-EXECUTOR.LICENSE"; LICNOTE="$(grep -qi 'apache license' LICENSE && echo 'Apache License 2.0 (texto íntegro en licenses/SECURE-EXECUTOR.LICENSE)' || echo 'LICENCIA propia incluida')"; else echo "(el proyecto aún no declara licencia propia)" > "$R/licenses/SECURE-EXECUTOR.LICENSE"; LICNOTE="SIN licencia propia declarada: no redistribuir sin decisión del propietario"; fi
 echo "$VER" > "$R/VERSION"
 

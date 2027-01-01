@@ -22,6 +22,7 @@ import (
 	"example.com/secure-executor/internal/config"
 	"example.com/secure-executor/internal/connections"
 	"example.com/secure-executor/internal/connector"
+	"example.com/secure-executor/internal/mailconn"
 	"example.com/secure-executor/internal/oracle"
 )
 
@@ -42,6 +43,23 @@ func (s *Server) registerConnectionRoutes(mux *http.ServeMux) {
 	}))
 	mux.HandleFunc("POST /v1/connections/{alias}/query", s.connRead(s.queryOp, queryParams))
 	mux.HandleFunc("POST /v1/connections/{alias}/aws/call", s.connRead(fixedOp(auth.OpAWSCall), awsCallParams))
+	for path, op := range map[string]string{"folders": auth.OpMailFolders, "search": auth.OpMailSearch, "get": auth.OpMailGet} {
+		mux.HandleFunc("POST /v1/connections/{alias}/mail/"+path, s.connRead(fixedOp(op), mailParams(connector.Op(op))))
+	}
+}
+
+// mailParams lleva la solicitud de correo tal cual al conector, que la valida.
+func mailParams(op connector.Op) func(*http.Request) (map[string]string, *connector.Failure) {
+	return func(r *http.Request) (map[string]string, *connector.Failure) {
+		b, err := io.ReadAll(io.LimitReader(r.Body, mailconn.MaxRequestBytes+1))
+		if err == nil {
+			_, err = mailconn.ParseRequest(op, b)
+		}
+		if err != nil {
+			return nil, &connector.Failure{Status: 400, Msg: "invalid_request: " + err.Error()}
+		}
+		return map[string]string{"request": string(b)}, nil
+	}
 }
 
 // awsCallParams lleva la solicitud (servicio, operación, parámetros) tal cual al conector, que la valida.
@@ -104,6 +122,8 @@ func (s *Server) connectorFor(c connections.Connection, policyOp string) (connec
 		return s.ora, op, ok && s.ora != nil
 	case connections.AWS:
 		return s.aws, connector.Op(policyOp), policyOp == auth.OpAWSCall && s.aws != nil
+	case connections.Mail:
+		return s.mail, connector.Op(policyOp), readOpsOf(c.Engine)[policyOp] && s.mail != nil
 	}
 	return nil, "", false
 }
@@ -117,6 +137,8 @@ func readOpsOf(engine string) map[string]bool {
 		return map[string]bool{auth.OpDBTest: true, auth.OpDBSchemaList: true, auth.OpDBTableList: true, auth.OpDBColumnList: true, auth.OpOraQuery: true}
 	case connections.AWS:
 		return map[string]bool{auth.OpAWSCall: true}
+	case connections.Mail:
+		return map[string]bool{auth.OpMailFolders: true, auth.OpMailSearch: true, auth.OpMailGet: true}
 	}
 	return nil
 }
@@ -167,6 +189,8 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 		Migrations string `json:"migrations,omitempty"`
 		// AWS: región, cuenta y escrituras permitidas de una conexión aws.
 		AWS *awsInfo `json:"aws,omitempty"`
+		// Mail: las carpetas visibles de una conexión mail.
+		Mail *mailInfo `json:"mail,omitempty"`
 	}
 	out := []item{}
 	for _, alias := range s.pol.ConnectionsFor(me.cred.UID) {
@@ -191,7 +215,10 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 			}
 			return "approval"
 		}
-		it := item{c.ID, c.Alias, c.Engine, c.Project, c.Environment, c.Enabled, st, "read", ops, c.Schemas, mode(auth.OpPGChange), mode(auth.OpPGMigrate), nil}
+		it := item{c.ID, c.Alias, c.Engine, c.Project, c.Environment, c.Enabled, st, "read", ops, c.Schemas, mode(auth.OpPGChange), mode(auth.OpPGMigrate), nil, nil}
+		if c.Mail != nil {
+			it.Schemas, it.Mail = []string{}, &mailInfo{Folders: c.Mail.Folders}
+		}
 		if c.Engine == connections.AWS && c.AWS != nil {
 			it.Writes, it.Schemas = mode(auth.OpAWSChange), []string{}
 			ai := &awsInfo{Region: c.AWS.Region, Account: c.AWS.AccountID}
@@ -211,6 +238,10 @@ func (s *Server) listConnections(w http.ResponseWriter, r *http.Request) {
 	}
 	noStore(w)
 	jsonReply(w, 200, map[string]any{"count": len(out), "connections": out})
+}
+
+type mailInfo struct {
+	Folders []string `json:"folders"`
 }
 
 type awsInfo struct {
@@ -281,7 +312,7 @@ func (s *Server) connRead(opFn func(alias string) string, params func(*http.Requ
 			h := sha256.Sum256([]byte(p["sql"]))
 			e.PayloadSHA256 = hex.EncodeToString(h[:])
 		}
-		if op == auth.OpAWSCall {
+		if op == auth.OpAWSCall || c.Engine == connections.Mail {
 			h := sha256.Sum256([]byte(p["request"]))
 			e.PayloadSHA256 = hex.EncodeToString(h[:])
 		}
@@ -301,6 +332,9 @@ func (s *Server) connRead(opFn func(alias string) string, params func(*http.Requ
 		e.HTTPStatus = 200
 		if tv, ok := res.Body.(connector.TargetVerified); ok {
 			e.TargetCheck = tv.VerifiedTarget()
+		}
+		if ar, ok := res.Body.(connector.AuditResource); ok {
+			e.Resource = ar.AuditResource()
 		}
 		if m, ok := res.Body.(connector.Measured); ok {
 			e.Rows, e.ResultBytes, e.DurationMs, e.Truncated = m.Metrics()

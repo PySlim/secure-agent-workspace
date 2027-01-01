@@ -134,7 +134,7 @@ func (x *Executor) Apply(acts []Action) error {
 	}
 	var added []string
 	var failed []string
-	awsAliases := map[string]bool{}
+	engines := map[string]string{}
 	changed := false
 	for _, a := range acts {
 		switch a.Kind {
@@ -146,7 +146,7 @@ func (x *Executor) Apply(acts []Action) error {
 				continue
 			}
 			added, changed = append(added, a.Alias), true
-			awsAliases[a.Alias] = a.Conn.Engine == "aws"
+			engines[a.Alias] = a.Conn.Engine
 		case ActGrants:
 			fmt.Fprintf(x.Out, "\n== %s: agent permissions\n", a.Alias)
 			if err := x.grants(a); err != nil {
@@ -167,9 +167,12 @@ func (x *Executor) Apply(acts []Action) error {
 	for _, al := range added {
 		test := []string{"exec", x.wsContainer(), "secure-exec", "db", "test", "--connection", al}
 		okMark := "ok=true"
-		if awsAliases[al] { // the role can be assumed and the account is the expected one
+		switch engines[al] {
+		case "aws": // the role can be assumed and the account is the expected one
 			test = []string{"exec", x.wsContainer(), "secure-exec", "aws", "call", "--connection", al, "sts", "get-caller-identity"}
 			okMark = `"Account"`
+		case "mail": // it logs in and every folder of the manifest exists
+			test = []string{"exec", x.wsContainer(), "secure-exec", "mail", "test", "--connection", al}
 		}
 		out, err := x.RT.Output(test...)
 		if err == nil && strings.Contains(out, okMark) {
@@ -190,7 +193,7 @@ func (x *Executor) Apply(acts []Action) error {
 		if err := x.Restart(); err != nil {
 			return err
 		}
-		fmt.Fprintf(x.Out, "\nDisabled because their test failed: %s.\nCheck the password or the network, then «ws conn rm ALIAS» and run «ws project add» again.\n", strings.Join(broken, ", "))
+		fmt.Fprintf(x.Out, "\nDisabled because their test failed: %s.\nCheck the password, the settings or the network, then «ws conn rm ALIAS» and run «ws project add» again.\n", strings.Join(broken, ", "))
 	}
 	return summary(append(failed, broken...))
 }
@@ -209,7 +212,14 @@ func (x *Executor) add(c Conn) error {
 	}
 	args := []string{"exec", x.Cfg.ExecutorContainer(), "secex-ctl", "connection", "propose",
 		"--alias", c.Alias, "--engine", c.Engine, "--project", c.Project, "--env", c.Env,
-		"--host", c.Host, "--port", strconv.Itoa(c.Port), "--database", c.Database, "--read-user", c.ReadUser}
+		"--host", c.Host, "--port", strconv.Itoa(c.Port)}
+	if c.Database != "" {
+		args = append(args, "--database", c.Database)
+	}
+	args = append(args, "--read-user", c.ReadUser)
+	for _, f := range c.Folders {
+		args = append(args, "--folder", f)
+	}
 	if c.WriteUser != "" {
 		args = append(args, "--write-user", c.WriteUser)
 	}

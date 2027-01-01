@@ -139,7 +139,7 @@ const volumeMarker = ".claude-ws-volume"
 
 // BuiltinSkills are shipped in the workspace image from the repository's skill/ directory
 // (workspace/images/workspace/Containerfile), so WS_SKILLS entries with these names are not mounted.
-var BuiltinSkills = map[string]bool{"db": true, "logbook": true, "aws": true}
+var BuiltinSkills = map[string]bool{"db": true, "logbook": true, "aws": true, "mail": true}
 
 // WorkspaceArgs builds «podman run» for a project's workspace: no capabilities, no new privileges, read-only root,
 // internal network behind the egress proxy, executor socket and CLI read-only, with the project's own uid, volumes

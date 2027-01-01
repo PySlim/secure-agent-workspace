@@ -98,6 +98,7 @@ Four executables: `secure-executor` (daemon), `secure-exec` (agent CLI), `secure
 - **PostgreSQL**: bounded reads; structured DML (INSERT/UPDATE/DELETE) and SQL migrations (DDL, in one transaction, statically checked) prepared by the agent and approved by an operator.
 - **Oracle**: read-only (verified TLS, wallet or CA).
 - **AWS**: reads through roles the executor assumes; writes and `terraform apply` (in a separate runner container) with approval.
+- **Mail**: read only, over IMAP, in the folders you choose (Gmail, Zoho or another server; no Microsoft yet).
 - Policy per identity and connection; connections are created **disabled**, production connections cannot be written to.
 - Audit log, backups, rollback, and a `doctor` diagnostic.
 

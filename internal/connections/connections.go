@@ -117,10 +117,11 @@ type Connection struct {
 	Write                                   *Credential // nil: la conexión es de solo lectura por construcción
 	Limits                                  Limits      // efectivos (≤ Caps)
 	TLS                                     TLS
-	SystemIdentifier                        string     // huella fuerte opcional del servidor (pg_control_system), solo dígitos
-	Schemas                                 []string   // esquemas visibles; PostgreSQL: por defecto ["public"]; Oracle: por defecto vacío = solo el esquema del usuario
-	PDB, Instance                           string     // Oracle: identidad esperada del destino (CON_NAME / INSTANCE_NAME), opcional
-	AWS                                     *AWSConfig // solo motor aws
+	SystemIdentifier                        string      // huella fuerte opcional del servidor (pg_control_system), solo dígitos
+	Schemas                                 []string    // esquemas visibles; PostgreSQL: por defecto ["public"]; Oracle: por defecto vacío = solo el esquema del usuario
+	PDB, Instance                           string      // Oracle: identidad esperada del destino (CON_NAME / INSTANCE_NAME), opcional
+	AWS                                     *AWSConfig  // solo motor aws
+	Mail                                    *MailConfig // solo motor mail
 }
 
 // AWSConfig es el destino de una conexión aws: cuenta, región y roles. La credencial (Read) es la clave del
@@ -240,6 +241,7 @@ type rawConn struct {
 	Credentials *rawCreds  `json:"credentials"`
 	Limits      *rawLimits `json:"limits"`
 	AWS         *rawAWS    `json:"aws"`
+	Mail        *rawMail   `json:"mail"`
 }
 
 type rawAWS struct {
@@ -310,9 +312,9 @@ func Parse(data []byte) (*Catalog, error) {
 		}
 		aliases[r.Alias] = i
 		switch r.Engine {
-		case Postgres, Oracle, AWS:
+		case Postgres, Oracle, AWS, Mail:
 		default:
-			bad("%s: motor no válido (postgresql|oracle|aws)", w)
+			bad("%s: motor no válido (postgresql|oracle|aws|mail)", w)
 		}
 		if !projectRe.MatchString(r.Project) {
 			bad("%s: proyecto no válido (formato %s)", w, projectRe.String())
@@ -338,6 +340,9 @@ func Parse(data []byte) (*Catalog, error) {
 			}
 		}
 		// destino
+		if r.Mail != nil && r.Engine != Mail {
+			bad("%s: el bloque «mail» solo es válido con el motor mail", w)
+		}
 		if r.Engine == AWS {
 			parseAWS(bad, w, r, &c)
 		} else {
@@ -378,19 +383,35 @@ func Parse(data []byte) (*Catalog, error) {
 				targets[t] = i
 			}
 		}
+		if c.Engine == Mail && r.Credentials != nil && r.Credentials.Read != nil && validHost(r.Host) { // varios buzones comparten servidor
+			t := c.Target() + strings.ToLower(r.Credentials.Read.User)
+			if j, dup := targets[t]; dup {
+				bad("%s: apunta al mismo buzón que conexiones[%d]", w, j)
+			}
+			targets[t] = i
+		}
 		// credenciales
 		if r.Credentials == nil || r.Credentials.Read == nil {
 			bad("%s: falta «credentials.read» (usuario y referencia de credencial)", w)
 		} else {
 			c.Read = Credential{r.Credentials.Read.User, r.Credentials.Read.Secret}
-			if r.Engine == AWS {
+			switch r.Engine {
+			case AWS:
 				awsCredCheck(bad, w+" credentials.read", c.Read, secrets, awsKeys, i)
-			} else {
+			case Mail:
+				if !ValidMailUser(c.Read.User) {
+					bad("%s credentials.read: el usuario debe ser la dirección de correo del buzón", w)
+				}
+				secretCheck(bad, w+" credentials.read", c.Read, secrets, i)
+			default:
 				credCheck(bad, w+" credentials.read", c.Read, secrets, i)
 			}
 		}
 		if r.Credentials != nil && r.Credentials.Write != nil && r.Engine == AWS {
 			bad("%s: una conexión aws no usa «credentials.write»: las escrituras usan aws.write_role_arn con la misma clave", w)
+		}
+		if r.Credentials != nil && r.Credentials.Write != nil && r.Engine == Mail {
+			bad("%s: una conexión mail es de solo lectura: no admite «credentials.write»", w)
 		}
 		if r.Credentials != nil && r.Credentials.Write != nil && r.Engine == Oracle {
 			bad("%s: v0.3.0 no admite credencial de escritura en conexiones Oracle (el conector Oracle es de solo lectura)", w)
@@ -472,11 +493,16 @@ func Parse(data []byte) (*Catalog, error) {
 			}
 		case Oracle:
 			parseOracleTransport(bad, w, r, &c)
+		case Mail:
+			parseMail(bad, w, r, &c)
 		}
 		// límites: solo más estrictos que los topes
 		lim, timeoutCap := Caps, Caps.StatementTimeoutMs
 		if r.Engine == AWS {
 			lim.StatementTimeoutMs, timeoutCap = AWSCallTimeoutMs, AWSCallTimeoutCapMs
+		}
+		if r.Engine == Mail {
+			lim.StatementTimeoutMs, timeoutCap, lim.MaxBytes = MailTimeoutMs, MailTimeoutCapMs, MailMaxBytes
 		}
 		if r.Limits != nil {
 			for _, f := range []struct {
@@ -504,6 +530,9 @@ func Parse(data []byte) (*Catalog, error) {
 		}
 		if r.Engine == AWS && r.Limits != nil && (r.Limits.MaxRows != nil || r.Limits.LockTimeoutMs != nil || r.Limits.MaxRowsChanged != nil) {
 			bad("%s: el motor aws solo admite los límites max_bytes y statement_timeout_ms", w)
+		}
+		if r.Engine == Mail && r.Limits != nil && (r.Limits.LockTimeoutMs != nil || r.Limits.MaxRowsChanged != nil) {
+			bad("%s: el motor mail solo admite los límites max_rows, max_bytes y statement_timeout_ms", w)
 		}
 		c.Limits = lim
 		cat.Connections = append(cat.Connections, c)
@@ -608,6 +637,11 @@ func credCheck(bad func(string, ...any), where string, c Credential, seen map[st
 	if !userRe.MatchString(c.User) {
 		bad("%s: usuario técnico no válido (formato %s)", where, userRe.String())
 	}
+	secretCheck(bad, where, c, seen, idx)
+}
+
+// secretCheck valida la REFERENCIA de la credencial: formato, nombres reservados y una sola conexión por credencial.
+func secretCheck(bad func(string, ...any), where string, c Credential, seen map[string]int, idx int) {
 	switch {
 	case !secretRe.MatchString(c.Secret):
 		bad("%s: referencia de credencial no válida (formato %s; es un NOMBRE, nunca el valor)", where, secretRe.String())

@@ -46,6 +46,7 @@ type connListItem struct {
 	Problems    []string        `json:"problems"`
 	Grants      []connListGrant `json:"grants"`
 	AWS         *connListAWS    `json:"aws,omitempty"`
+	MailFolders []string        `json:"mail_folders,omitempty"`
 }
 
 type connListAWS struct {
@@ -99,12 +100,16 @@ func (e *Env) connListJSON() error {
 			if c.Write != nil {
 				wu = c.Write.User
 			}
+			var folders []string
+			if c.Mail != nil {
+				folders = c.Mail.Folders
+			}
 			doc.Connections = append(doc.Connections, connListItem{
 				ReadUser: c.Read.User, WriteUser: wu, TLSCA: c.TLS.CARef != "",
 				Alias: c.Alias, ID: c.ID, Engine: c.Engine, Project: c.Project, Environment: c.Environment,
 				Enabled: c.Enabled, CanWrite: c.CanWrite(), Host: c.Host, Port: c.Port,
 				Database: c.Database, ServiceName: c.ServiceName, SID: c.SID, TLSMode: c.TLS.Mode,
-				Problems: probs, Grants: g, AWS: awsListItem(c),
+				Problems: probs, Grants: g, AWS: awsListItem(c), MailFolders: folders,
 			})
 		}
 	}

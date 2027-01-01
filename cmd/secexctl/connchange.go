@@ -49,6 +49,7 @@ const (
 // friendlyOps: operaciones concedibles a un agente. «operations.approve» NO figura: el agente nunca aprueba.
 // test…change aplican a conexiones; list…update a cuentas Brevo (el plan rechaza la combinación que no corresponda).
 var friendlyOps = map[string]bool{"test": true, "schemas": true, "tables": true, "columns": true, "query": true, "change": true, "auto": true, "migrate": true, "migrate-auto": true, "call": true, "terraform": true,
+	"folders": true, "search": true, // mail (and get)
 	"list": true, "get": true, "create": true, "update": true}
 
 // identRe: la misma regla de nombres que la política (auth): minúsculas, dígitos y guion.
@@ -84,7 +85,7 @@ func validOps(ops []string) error {
 	seen := map[string]bool{}
 	for _, o := range ops {
 		if !friendlyOps[o] {
-			return fmt.Errorf("operation %q not supported (connections: test, schemas, tables, columns, query, change, auto, migrate, migrate-auto; aws: call, change, auto, terraform; Brevo accounts: list, get, create, update)", o)
+			return fmt.Errorf("operation %q not supported (connections: test, schemas, tables, columns, query, change, auto, migrate, migrate-auto; aws: call, change, auto, terraform; mail: folders, search, get; Brevo accounts: list, get, create, update)", o)
 		}
 		if seen[o] {
 			return fmt.Errorf("operation %q repeated", o)

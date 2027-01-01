@@ -258,6 +258,7 @@ type connAddOpts struct {
 	// AWS (motor aws): región, cuenta, roles y escrituras permitidas. ReadUser = id de la clave de acceso.
 	Region, AccountID, ReadRoleARN, WriteRoleARN, DeployRoleARN string
 	AllowedWrites                                               []string
+	Folders                                                     []string // motor mail: carpetas visibles
 }
 
 // canWrite: la conexión podrá escribir (credencial de escritura, o rol de escritura con operaciones en aws).
@@ -309,6 +310,16 @@ func grantOps(engine string, names []string, canWrite bool, env string) ([]strin
 			default:
 				return nil, fmt.Errorf("operation %q does not apply to aws (call,change,auto,terraform)", n)
 			}
+		}
+		return out, nil
+	}
+	if engine == connections.Mail {
+		for _, n := range names {
+			op, ok := map[string]string{"folders": auth.OpMailFolders, "search": auth.OpMailSearch, "get": auth.OpMailGet}[strings.TrimSpace(n)]
+			if !ok {
+				return nil, fmt.Errorf("operation %q does not apply to mail (folders,search,get)", n)
+			}
+			out = append(out, op)
 		}
 		return out, nil
 	}
@@ -423,8 +434,14 @@ func validateConnShape(o connAddOpts) error {
 	if err := config.ValidateAlias(o.Alias); err != nil {
 		return err
 	}
-	if o.Engine != connections.Postgres && o.Engine != connections.Oracle && o.Engine != connections.AWS {
-		return errors.New("--engine must be postgresql, oracle or aws")
+	if o.Engine != connections.Postgres && o.Engine != connections.Oracle && o.Engine != connections.AWS && o.Engine != connections.Mail {
+		return errors.New("--engine must be postgresql, oracle, aws or mail")
+	}
+	if (len(o.Folders) > 0) != (o.Engine == connections.Mail) {
+		return errors.New("a mail connection needs its folders (connection propose --folder NAME, repeatable), and only mail has them")
+	}
+	if o.Engine == connections.Mail && (o.WriteUser != "" || o.Database != "" || len(o.Schemas) > 0) {
+		return errors.New("a mail connection is read only and uses no database or schemas")
 	}
 	if o.Engine == connections.AWS {
 		if o.Project == "" || o.Env == "" || o.Region == "" || o.AccountID == "" || o.ReadRoleARN == "" {
@@ -683,6 +700,9 @@ func connElement(o connAddOpts, id string, nm connNames, hasWallet, hasWalletPw 
 	if c.Limits != nil {
 		m.add("limits", c.Limits)
 	}
+	if o.Engine == connections.Mail {
+		m.add("mail", map[string][]string{"folders": o.Folders})
+	}
 	return m
 }
 
@@ -865,7 +885,7 @@ func (e *Env) connSetDoc(alias string, enable, prodAck bool) (out []byte, change
 	return out, was != enable, err
 }
 
-var connKeyOrder = []string{"id", "alias", "engine", "project", "environment", "enabled", "prod_acknowledged", "host", "port", "database", "service_name", "sid", "credentials", "tls", "identity_pin", "schemas", "limits", "aws"}
+var connKeyOrder = []string{"id", "alias", "engine", "project", "environment", "enabled", "prod_acknowledged", "host", "port", "database", "service_name", "sid", "credentials", "tls", "identity_pin", "schemas", "limits", "aws", "mail"}
 
 // marshalSorted serializa un objeto con las claves conocidas en su orden y el resto (si lo hubiera) alfabéticamente.
 func marshalSorted(m map[string]json.RawMessage, order []string) (json.RawMessage, error) {
@@ -949,6 +969,9 @@ func (e *Env) connShow(alias string) error {
 		dest = "sid=" + c.SID
 	}
 	e.logf("alias:        %s\nid:           %s\nengine:       %s\nproject:      %s\nenvironment:  %s\nenabled:      %v\ntarget:       %s:%d %s", c.Alias, c.ID, c.Engine, c.Project, c.Environment, c.Enabled, c.Host, c.Port, dest)
+	if c.Mail != nil {
+		e.logf("folders:      %s", strings.Join(c.Mail.Folders, ", "))
+	}
 	e.logf("tls:          mode=%s ca=%s client=%s wallet=%s", c.TLS.Mode, nonEmpty(c.TLS.CARef), nonEmpty(c.TLS.ClientCertRef), nonEmpty(c.TLS.WalletRef))
 	e.logf("limits:       rows=%d bytes=%d timeout_ms=%d lock_ms=%d rows_changed=%d", c.Limits.MaxRows, c.Limits.MaxBytes, c.Limits.StatementTimeoutMs, c.Limits.LockTimeoutMs, c.Limits.MaxRowsChanged)
 	e.logf("read credential:  user=%s ref=%s", c.Read.User, c.Read.Secret)

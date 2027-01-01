@@ -294,6 +294,11 @@ func main() {
 		awsMain()
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "mail" {
+		dbArea = true
+		mailMain()
+		return
+	}
 	if len(os.Args) < 4 || os.Args[1] != "brevo" {
 		usage()
 	}

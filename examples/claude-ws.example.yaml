@@ -48,6 +48,18 @@ connections:
     agent: write                  # read | write (each call waits for approval) | write-auto
     deploy_role: arn:aws:iam::123456789012:role/ws-acme-qa-deploy   # optional: Terraform applies
     terraform: approve            # none (default) | approve: the agent prepares, «ws tf apply ID» plans and applies
+  # Mail: the executor reads a mailbox over IMAP; read only, it cannot send, move or delete. Use a mailbox made for this,
+  # never a personal one: whoever can read it can also read its password resets and verification codes. Its password is
+  # typed at the terminal; with 2-step verification, Gmail and Zoho need an app password.
+  acme-support:
+    engine: mail
+    provider: gmail               # gmail | zoho | custom
+    env: qa
+    user: support@example.com
+    folders: [INBOX, Invoices]    # exact names; the agent can read every message in them, and no other folder
+    # imap: imappro.zoho.com      # HOST or HOST:PORT (TLS, port 993): required for custom; for zoho when your plan or
+                                  # region has its own server (Zoho Mail → Settings → Mail Accounts → IMAP)
+    agent: read                   # the only value for now
 # Services: throwaway containers for the project's tests (a database, a cache, a queue, a mock server), started by ws
 # next to the workspace, like the «services:» of a CI job. The agent reaches each one by its name (db:5432); it never
 # gets Docker. They have no internet, no host folders and no credentials; their data goes when they are recreated.
